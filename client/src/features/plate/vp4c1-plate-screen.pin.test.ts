@@ -47,6 +47,8 @@ vi.mock("../../lib/online.js", () => ({ useIsOffline: () => false }));
 vi.mock("../tracking/hooks.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useMeal: () => ({ data: undefined, isError: false, refetch: async () => ({}) }),
+  // Ledger 1159b: no held copy, no wait over (its timer is an effect).
+  useCachedMeal: () => ({ cached: undefined, waited: false }),
 }));
 vi.mock("../catalog/hooks.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

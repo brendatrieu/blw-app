@@ -362,6 +362,64 @@ export function mealEditHref(mealId: string): string {
   return `/log-meal?edit=${encodeURIComponent(mealId)}`;
 }
 
+/** How long Edit meal waits for its own GET before it shows the copy this
+ * device already holds (ledger 1159b). */
+export const EDIT_FRESH_WAIT_MS = 2000;
+
+/** Which copy of a meal an Edit form is built from: this visit's own GET
+ * (`fresh`), or one the device already held (`cached`). */
+export type EditCopyFrom = "fresh" | "cached";
+
+/** The form Edit has on screen: the copy it was built from, and whether the
+ * parent has touched it since. */
+export interface EditOpened {
+  from: EditCopyFrom;
+  meal: MealItem;
+  edited: boolean;
+}
+
+export type EditCopy = { status: "ready"; meal: MealItem; from: EditCopyFrom } | { status: "loading" | "offline" | "missing" };
+
+/**
+ * Which copy of the meal Edit meal builds its form from (ledger 1152a, 1159b).
+ *
+ * - This visit's own GET wins whenever it has answered first (1152a: never
+ *   a copy another page cached, which may predate an edit made elsewhere).
+ * - Online, once that GET has had `EDIT_FRESH_WAIT_MS`, or failed, the copy
+ *   the device holds opens instead (a stalled connection never leaves the
+ *   page blank). A 4xx is the server's answer that the meal is gone, so it
+ *   stays `missing` whatever the device holds.
+ * - A form built from that held copy is replaced by the fresh one when it
+ *   lands, until the parent touches the form; after that their edits stay
+ *   (a save on a copy since replaced is the server's 409, which reloads).
+ * - Offline, a meal in hand still opens (Save waits, ledger 766).
+ * - No copy at all: loading, then `missing` on a failure.
+ */
+export function resolveEditCopy(input: {
+  offline: boolean;
+  /** GET /api/meals/:id. `isFetchedAfterMount`: this visit's own answer. */
+  meal: { isError: boolean; error?: unknown; data: MealItem | undefined; isFetchedAfterMount: boolean };
+  /** The copy this device already holds (the meal's own cache entry or a
+   * Food log list row), if any. */
+  cached: MealItem | undefined;
+  /** The GET has had `EDIT_FRESH_WAIT_MS`. */
+  waited: boolean;
+  /** The form on screen, if one is. */
+  opened: EditOpened | null;
+}): EditCopy {
+  const { meal, opened } = input;
+  const fresh = meal.data && meal.isFetchedAfterMount && !meal.isError ? meal.data : undefined;
+  if (opened) {
+    if (opened.from === "cached" && !opened.edited && fresh) return { status: "ready", meal: fresh, from: "fresh" };
+    return { status: "ready", meal: opened.meal, from: opened.from };
+  }
+  if (fresh) return { status: "ready", meal: fresh, from: "fresh" };
+  if (input.offline) return meal.data ? { status: "ready", meal: meal.data, from: "cached" } : { status: "offline" };
+  const gone = meal.error instanceof ApiError && meal.error.status >= 400 && meal.error.status < 500;
+  if (!gone && input.cached && (input.waited || meal.isError)) return { status: "ready", meal: input.cached, from: "cached" };
+  return meal.isError ? { status: "missing" } : { status: "loading" };
+}
+
 /** A recipe's mark on the plate and the Food log (CD boards). */
 export const RECIPE_PLATE: Plate = { emoji: "🍲", tint: "neutral" };
 

@@ -70,6 +70,8 @@ vi.mock("../tracking/hooks.js", async (importOriginal) => ({
     return recorder(h.creates);
   },
   useUpdateMeal: () => recorder(h.updates),
+  // Ledger 1159b: no held copy, no wait over (its timer is an effect).
+  useCachedMeal: () => ({ cached: undefined, waited: false }),
   useMeal: (mealId: string | undefined) => ({
     data: mealId ? MEAL : undefined,
     isError: false,
@@ -296,6 +298,19 @@ describe("Edit opened from a served meal's Add more (ledger 944)", () => {
     const reloaded = screen() as El & { key?: unknown };
     expect(reloaded.key).not.toBe((first as El & { key?: unknown }).key);
     expect(reloaded.props.openAddMore).toBe(false);
+  });
+});
+
+describe("Edit tells the page it was touched (ledger 1159b)", () => {
+  it("any tap or typing in the form (captured, so a row's own handler cannot hide it) calls onEdited", () => {
+    let touched = 0;
+    const onEdited = () => touched++;
+    const form = one(render("edit", fromMeal(MEAL), { meal: MEAL, onEdited }), byType("form"));
+    (form.props.onClickCapture as () => void)();
+    (form.props.onInputCapture as () => void)();
+    expect(touched).toBe(2);
+    expect(form.props.onClick).toBeUndefined();
+    expect(form.props.onInput).toBeUndefined();
   });
 });
 

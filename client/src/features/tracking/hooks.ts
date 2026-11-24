@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type {
   AllergenProgressResponse,
@@ -43,7 +44,7 @@ import {
   mealViaFromLocation,
 } from "../../lib/usage/properties.js";
 import { catalogKeys } from "../catalog/hooks.js";
-import { containersEmptiedBy, staleLeaveOut } from "../plate/plate.js";
+import { EDIT_FRESH_WAIT_MS, containersEmptiedBy, staleLeaveOut } from "../plate/plate.js";
 
 export const trackingKeys = {
   meals: (babyId: string) => ["meals", babyId] as const,
@@ -89,7 +90,8 @@ export function useMeals(babyId: string | undefined, query: MealsQuery = {}) {
  * is built once from it (`resolvePlateStart` waits for this visit's answer),
  * and a save names its item ids, so it must never be a cached copy another
  * save has replaced (the server's 409 `meal_changed`). The page refetches it
- * on that 409.
+ * on that 409. While it stalls, the page may show the copy the device holds
+ * (`useCachedMeal`, ledger 1159b) until this answer replaces it.
  */
 export function useMeal(id: string | undefined) {
   return useQuery({
@@ -102,6 +104,35 @@ export function useMeal(id: string | undefined) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+}
+
+/**
+ * Ledger 1159b: the copy of one meal this device already holds, for Edit
+ * meal to show while its own GET stalls: the meal's own entry (an allergen
+ * page's out-of-window row) or its row in any cached meals list (Home's Food
+ * log, See all). Lists hold the same `MealItem`, plate items included.
+ */
+export function cachedMeal(queryClient: QueryClient, id: string): MealItem | undefined {
+  const own = queryClient.getQueryData<MealItem>(trackingKeys.meal(id));
+  if (own) return own;
+  for (const [, data] of queryClient.getQueriesData<MealsResponse>({ queryKey: ["meals"] })) {
+    const row = data?.items.find((meal) => meal.id === id);
+    if (row) return row;
+  }
+  return undefined;
+}
+
+/** Edit meal's held copy (`cachedMeal`) and whether its GET has had
+ * `EDIT_FRESH_WAIT_MS` since the page opened this meal (ledger 1159b). */
+export function useCachedMeal(id: string | undefined): { cached: MealItem | undefined; waited: boolean } {
+  const queryClient = useQueryClient();
+  const [waitedFor, setWaitedFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    const timer = setTimeout(() => setWaitedFor(id), EDIT_FRESH_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [id]);
+  return { cached: id ? cachedMeal(queryClient, id) : undefined, waited: id !== undefined && waitedFor === id };
 }
 
 /** One allergen's full story — progress row, the foods carrying it, and this

@@ -16,7 +16,9 @@ import {
 import { ApiError } from "../../lib/api.js";
 import { addMoreDiff, type AddMoreChange, type AddMoreIds, type FreshFood } from "../storage/addMoreSelection.js";
 import {
+  EDIT_FRESH_WAIT_MS,
   PLATE_FIELD_ORDER,
+  resolveEditCopy,
   attachContainers,
   containerEntry,
   deletedFoodEntry,
@@ -820,5 +822,70 @@ describe("Plan a meal's flag line under a container (ledger 971)", () => {
     expect(planningFlagLine(bestBy, undefined)).toBeNull();
     const { container: _container, ...unloaded } = bestBy;
     expect(planningFlagLine(unloaded, when("2026-11-20"))).toBeNull();
+  });
+});
+
+// Ledger 1159b (with 1152a): which copy Edit meal builds its form from.
+describe("resolveEditCopy", () => {
+  const meal = (notes: string) => ({ id: "m1", babyId: "b1", servedAt: "2026-11-22T16:05:00.000Z", reactionNote: null, notes, recipeId: null, recipeTitle: null, foods: [], items: [] });
+  const HELD = meal("held");
+  const FRESH = meal("fresh");
+  const stalled = { isError: false, data: undefined, isFetchedAfterMount: false };
+  const answered = { isError: false, data: FRESH, isFetchedAfterMount: true };
+  const base = { offline: false, meal: stalled, cached: HELD, waited: false, opened: null };
+
+  it("waits about 2 s for this visit's GET", () => {
+    expect(EDIT_FRESH_WAIT_MS).toBe(2000);
+  });
+
+  it("this visit's GET wins when it answers inside the wait: the held copy is never shown first", () => {
+    expect(resolveEditCopy(base)).toEqual({ status: "loading" });
+    expect(resolveEditCopy({ ...base, meal: answered })).toEqual({ status: "ready", meal: FRESH, from: "fresh" });
+    expect(resolveEditCopy({ ...base, meal: answered, waited: true })).toEqual({ status: "ready", meal: FRESH, from: "fresh" });
+  });
+
+  it("1152a: a copy another page cached under the meal's own key is not this visit's answer", () => {
+    expect(resolveEditCopy({ ...base, meal: { isError: false, data: HELD, isFetchedAfterMount: false } })).toEqual({ status: "loading" });
+  });
+
+  it("a stalled GET opens the held copy once the wait is over; none held stays loading", () => {
+    expect(resolveEditCopy({ ...base, waited: true })).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    expect(resolveEditCopy({ ...base, waited: true, cached: undefined })).toEqual({ status: "loading" });
+  });
+
+  it("a failed GET opens the held copy at once; a 4xx (gone) never does; none held is missing", () => {
+    const failed = (error: unknown) => ({ ...base, meal: { isError: true, error, data: undefined, isFetchedAfterMount: true } });
+    expect(resolveEditCopy(failed(new TypeError("Failed to fetch")))).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    expect(resolveEditCopy(failed(new ApiError(503, "x")))).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    expect(resolveEditCopy(failed(new ApiError(404, "x")))).toEqual({ status: "missing" });
+    expect(resolveEditCopy({ ...failed(new ApiError(404, "x")), waited: true })).toEqual({ status: "missing" });
+    expect(resolveEditCopy({ ...failed(new ApiError(503, "x")), cached: undefined })).toEqual({ status: "missing" });
+  });
+
+  it("an errored query's old data is not fresh", () => {
+    const erroredWithData = { ...base, cached: undefined, meal: { isError: true, error: new ApiError(503, "x"), data: FRESH, isFetchedAfterMount: true } };
+    expect(resolveEditCopy(erroredWithData)).toEqual({ status: "missing" });
+  });
+
+  it("an open held copy: the fresh one replaces it until the parent touches it, then never", () => {
+    const opened = { from: "cached" as const, meal: HELD, edited: false };
+    expect(resolveEditCopy({ ...base, opened })).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    expect(resolveEditCopy({ ...base, opened, meal: answered })).toEqual({ status: "ready", meal: FRESH, from: "fresh" });
+    const touched = { ...opened, edited: true };
+    expect(resolveEditCopy({ ...base, opened: touched, meal: answered })).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    // An open form never goes back to loading or gone, even when its copy leaves the cache.
+    expect(resolveEditCopy({ ...base, opened, cached: undefined, waited: false })).toEqual({ status: "ready", meal: HELD, from: "cached" });
+  });
+
+  it("an open fresh form keeps its copy", () => {
+    const opened = { from: "fresh" as const, meal: FRESH, edited: false };
+    const newer = meal("newer");
+    expect(resolveEditCopy({ ...base, opened, meal: { isError: false, data: newer, isFetchedAfterMount: true } })).toEqual({ status: "ready", meal: FRESH, from: "fresh" });
+  });
+
+  it("offline as before (ledger 766): a meal in hand opens, otherwise offline; the held list copy is not used", () => {
+    expect(resolveEditCopy({ ...base, offline: true, waited: true })).toEqual({ status: "offline" });
+    expect(resolveEditCopy({ ...base, offline: true, meal: { isError: false, data: HELD, isFetchedAfterMount: false } })).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    expect(resolveEditCopy({ ...base, offline: true, meal: answered })).toEqual({ status: "ready", meal: FRESH, from: "fresh" });
   });
 });

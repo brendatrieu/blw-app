@@ -22,7 +22,7 @@ import { AddStorageItemForm } from "../storage/components/AddStorageItemForm.js"
 import { LeftoversFields } from "../storage/components/LeftoversFields.js";
 import { buildLeftoverStorageInput } from "../storage/leftovers.js";
 import type { ContainerChoice } from "../storage/format.js";
-import { useCreateMeal, useMeal, useUpdateMeal } from "../tracking/hooks.js";
+import { useCachedMeal, useCreateMeal, useMeal, useUpdateMeal } from "../tracking/hooks.js";
 import { containerGoneBlocked, foodDeletedBlocked } from "../plan/copy.js";
 import { isPlanChanged, servedMealId, usePlan, useSavePlannedMeal } from "../plan/hooks.js";
 import { NEW_PLANNED_MEAL, deviceTimeZone, mealTimeLabel, planCopyHref, planDayLabel, savedPlanSlot, validatePlanMeal, weekOf } from "../plan/plan.js";
@@ -60,6 +60,7 @@ import {
   plateLeftoverSource,
   plateReducer,
   ranOutEntry,
+  resolveEditCopy,
   restockPrefill,
   servePlanned,
   staleLeaveOut,
@@ -67,6 +68,8 @@ import {
   toPlanInput,
   validatePlate,
   type ContainerEntry,
+  type EditCopyFrom,
+  type EditOpened,
   type PlateAction,
   type PlateEntry,
 } from "./plate.js";
@@ -131,7 +134,10 @@ export type PlateStart =
   | { status: "loading" }
   | { status: "offline" }
   | { status: "missing" }
-  | { status: "ready"; plate: PlateEntry[] };
+  | { status: "ready"; plate: PlateEntry[]; edit?: { meal: MealItem; from: EditCopyFrom } };
+
+/** Edit with no held copy, no wait over and no form open yet. */
+const NO_EDIT_COPY = { cached: undefined, waited: false, opened: null };
 
 /**
  * What the plate opens with, once what it needs has answered.
@@ -139,7 +145,9 @@ export type PlateStart =
  * - **Edit:** the meal as GET /api/meals/:id answers it; a failed fetch (gone,
  *   or never this account's) is `missing`. Offline with no answer yet it is
  *   `offline`: the fetch waits for the network (VERIFY-p2-c1 #6), and a
- *   failure then is no proof the meal is gone.
+ *   failure then is no proof the meal is gone. Online, a GET that has not
+ *   answered within `EDIT_FRESH_WAIT_MS` (or failed, not as a 4xx) opens the
+ *   copy the device holds instead (`resolveEditCopy`, ledger 1159b).
  * - **Serve:** the container, from Storage's active or history list (a
  *   finished one opens flagged, CD-Serve-Ran-Out); in neither is `missing`.
  * - **Log meal:** the food or recipe a food or recipe page passed. One that
@@ -158,7 +166,10 @@ export function resolvePlateStart(input: {
   offline: boolean;
   /** Edit: GET /api/meals/:id. `isFetchedAfterMount`: this visit's own
    * answer, not a copy another page cached (ledger 1152a). */
-  meal: { isError: boolean; data: MealItem | undefined; isFetchedAfterMount: boolean };
+  meal: { isError: boolean; error?: unknown; data: MealItem | undefined; isFetchedAfterMount: boolean };
+  /** Edit (ledger 1159b): the copy the device holds, whether the GET has had
+   * its wait, and the form on screen (see `resolveEditCopy`). */
+  edit?: { cached: MealItem | undefined; waited: boolean; opened: EditOpened | null };
   /** Serve: the container's id, Storage's lists, and those lists' queries. */
   storageId: string | null;
   containers: readonly StorageItem[];
@@ -187,12 +198,9 @@ export function resolvePlateStart(input: {
     return input.offline ? { status: "offline" } : { status: "loading" };
   }
   if (input.mode === "edit") {
-    // Offline, a meal in hand still opens (Save waits, ledger 766).
-    if (input.meal.data && (input.meal.isFetchedAfterMount || input.offline)) {
-      return { status: "ready", plate: fromMeal(input.meal.data) };
-    }
-    if (input.offline) return { status: "offline" };
-    return input.meal.isError ? { status: "missing" } : { status: "loading" };
+    const copy = resolveEditCopy({ offline: input.offline, meal: input.meal, ...(input.edit ?? NO_EDIT_COPY) });
+    if (copy.status !== "ready") return { status: copy.status };
+    return { status: "ready", plate: fromMeal(copy.meal), edit: { meal: copy.meal, from: copy.from } };
   }
   if (input.mode === "serve") {
     const item = input.containers.find((candidate) => candidate.id === input.storageId);
@@ -274,6 +282,10 @@ export function PlateScreen() {
   const [reloads, setReloads] = useState(0);
 
   const mealQuery = useMeal(editId ?? undefined);
+  const { cached: cachedMeal, waited } = useCachedMeal(editId ?? undefined);
+  // Ledger 1159b: the Edit form on screen, which copy it was built from and
+  // whether the parent has touched it (a late fresh copy never replaces edits).
+  const editOpened = useRef<(EditOpened & { id: string }) | null>(null);
   const active = useStorageItems("active");
   const history = useStorageItems("history");
   const foods = useFoods();
@@ -296,6 +308,7 @@ export function PlateScreen() {
     mode,
     offline,
     meal: mealQuery,
+    edit: { cached: cachedMeal, waited, opened: editOpened.current?.id === editId ? editOpened.current : null },
     storageId,
     containers,
     storageQueries: mode === "planServe" && opensOnce.current ? [] : [active, history],
@@ -308,6 +321,10 @@ export function PlateScreen() {
     plan: { date: planDate, isNew: isNewMeal, meal: plannedMeal, settled: Boolean(plan.data) || plan.isError, gone: planGone },
   });
   if (start.status === "ready") opensOnce.current = true;
+  if (start.status === "ready" && start.edit && editId) {
+    const shown = editOpened.current;
+    if (shown?.id !== editId || shown.from !== start.edit.from) editOpened.current = { id: editId, ...start.edit, edited: false };
+  }
 
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -358,11 +375,14 @@ export function PlateScreen() {
 
       {!babyLoading && activeBaby && start.status === "ready" && !plannedMeal?.served && (
         <PlateForm
-          key={`${mode}:${editId ?? storageId ?? params.slotId ?? ""}:${reloads}`}
+          key={`${mode}:${editId ?? storageId ?? params.slotId ?? ""}:${reloads}:${start.edit?.from ?? ""}`}
           mode={mode}
           babyId={activeBaby.id}
           initialPlate={start.plate}
-          meal={mealQuery.data}
+          meal={start.edit?.meal}
+          onEdited={() => {
+            if (editOpened.current) editOpened.current.edited = true;
+          }}
           plan={
             planDate
               ? {
@@ -381,7 +401,11 @@ export function PlateScreen() {
           onSaveCopy={mode === "plan" && planDate ? (slotId) => backTo(planCopyHref(planDate, localToday, slotId)) : undefined}
           reloaded={reloads > 0}
           onMealChanged={() => {
-            void mealQuery.refetch().then(() => setReloads((count) => count + 1));
+            void mealQuery.refetch().then(() => {
+              // The plate starts over from the meal as it is now.
+              editOpened.current = null;
+              setReloads((count) => count + 1);
+            });
           }}
           onPlanGone={(mealId) => (mealId ? navigate(mealEditHref(mealId), { replace: true }) : setPlanGone(true))}
           // Ledger 944: `add=1` (a served meal's Add more) opens Add more on
@@ -401,8 +425,12 @@ export interface PlateFormProps {
   mode: PlateMode;
   babyId: string;
   initialPlate: PlateEntry[];
-  /** Edit: the meal as GET /api/meals/:id answered it. */
+  /** Edit: the meal the plate was built from (this visit's GET, or the
+   * copy the device held while that GET stalled, ledger 1159b). */
   meal?: MealItem;
+  /** Edit: the parent touched the form (a click or an input in it), so a
+   * fresher copy arriving now must not replace it (ledger 1159b). */
+  onEdited?: () => void;
   /** Storage's latest copies (active and history), for each container's
    * line, its stepper's limit and its run-out flag. */
   containers: readonly StorageItem[];
@@ -453,6 +481,7 @@ export function PlateForm({
   plan,
   onPlanGone,
   openAddMore = false,
+  onEdited,
 }: PlateFormProps) {
   const [entries, setEntries] = useState<PlateEntry[]>(initialPlate);
   const plate = attachContainers(entries, containers);
@@ -635,7 +664,8 @@ export function PlateForm({
   return (
     <>
       {/* `noValidate`: the plate answers its own required field inline (item 236). */}
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+      {/* Ledger 1159b: any tap or typing in the form counts as touching it. */}
+      <form onSubmit={handleSubmit} onClickCapture={onEdited} onInputCapture={onEdited} noValidate className="flex flex-col gap-4">
         {/* CD-Serve-Ran-Out: why the save waits. The row says what to do. */}
         {blocked && (
           <p
