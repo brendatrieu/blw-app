@@ -18,6 +18,7 @@ import { addMoreDiff, type AddMoreChange, type AddMoreIds, type FreshFood } from
 import {
   EDIT_FRESH_WAIT_MS,
   PLATE_FIELD_ORDER,
+  isMealGone,
   resolveEditCopy,
   attachContainers,
   containerEntry,
@@ -849,17 +850,22 @@ describe("resolveEditCopy", () => {
   });
 
   it("a stalled GET opens the held copy once the wait is over; none held stays loading", () => {
-    expect(resolveEditCopy({ ...base, waited: true })).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    expect(resolveEditCopy({ ...base, waited: true })).toEqual({ status: "ready", meal: HELD, from: "cached", unconfirmed: "pending" });
     expect(resolveEditCopy({ ...base, waited: true, cached: undefined })).toEqual({ status: "loading" });
   });
 
-  it("a failed GET opens the held copy at once; a 4xx (gone) never does; none held is missing", () => {
+  it("a failed GET opens the held copy at once; a 404 or 410 (gone) never does; none held is missing", () => {
     const failed = (error: unknown) => ({ ...base, meal: { isError: true, error, data: undefined, isFetchedAfterMount: true } });
-    expect(resolveEditCopy(failed(new TypeError("Failed to fetch")))).toEqual({ status: "ready", meal: HELD, from: "cached" });
-    expect(resolveEditCopy(failed(new ApiError(503, "x")))).toEqual({ status: "ready", meal: HELD, from: "cached" });
-    expect(resolveEditCopy(failed(new ApiError(500, "x")))).toEqual({ status: "ready", meal: HELD, from: "cached" });
-    expect(resolveEditCopy(failed(new ApiError(400, "x")))).toEqual({ status: "missing" });
+    const heldFailed = { status: "ready", meal: HELD, from: "cached", unconfirmed: "failed" };
+    expect(resolveEditCopy(failed(new TypeError("Failed to fetch")))).toEqual(heldFailed);
+    expect(resolveEditCopy(failed(new ApiError(503, "x")))).toEqual(heldFailed);
+    expect(resolveEditCopy(failed(new ApiError(500, "x")))).toEqual(heldFailed);
+    // Ledger 1159g (N5): only 404/410 mean gone; a 429 (rate limit) or another 4xx keeps the copy.
+    expect(resolveEditCopy(failed(new ApiError(429, "x")))).toEqual(heldFailed);
+    expect(resolveEditCopy(failed(new ApiError(400, "x")))).toEqual(heldFailed);
+    expect(resolveEditCopy({ ...failed(new ApiError(429, "x")), cached: undefined })).toEqual({ status: "missing" });
     expect(resolveEditCopy(failed(new ApiError(404, "x")))).toEqual({ status: "missing" });
+    expect(resolveEditCopy(failed(new ApiError(410, "x")))).toEqual({ status: "missing" });
     expect(resolveEditCopy({ ...failed(new ApiError(404, "x")), waited: true })).toEqual({ status: "missing" });
     expect(resolveEditCopy({ ...failed(new ApiError(503, "x")), cached: undefined })).toEqual({ status: "missing" });
   });
@@ -871,7 +877,7 @@ describe("resolveEditCopy", () => {
 
   it("an open held copy: a fresh one that differs replaces it while unchanged; a changed one is kept, marked stale", () => {
     const opened = { from: "cached" as const, meal: HELD, edited: false };
-    expect(resolveEditCopy({ ...base, opened })).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    expect(resolveEditCopy({ ...base, opened })).toEqual({ status: "ready", meal: HELD, from: "cached", unconfirmed: "pending" });
     expect(resolveEditCopy({ ...base, opened, meal: answered })).toEqual({ status: "ready", meal: FRESH, from: "fresh" });
     const touched = { ...opened, edited: true };
     // Kept (their edits stay), but its Save must not quietly undo what changed elsewhere.
@@ -880,8 +886,41 @@ describe("resolveEditCopy", () => {
     const same = { ...base, meal: { ...answered, data: { ...HELD } } };
     expect(resolveEditCopy({ ...same, opened })).toEqual({ status: "ready", meal: HELD, from: "cached" });
     expect(resolveEditCopy({ ...same, opened: touched })).toEqual({ status: "ready", meal: HELD, from: "cached" });
-    // An open form never goes back to loading or gone, even when its copy leaves the cache.
-    expect(resolveEditCopy({ ...base, opened, cached: undefined, waited: false })).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    // An open form never goes back to loading, even when its copy leaves the cache.
+    expect(resolveEditCopy({ ...base, opened, cached: undefined, waited: false })).toEqual({ status: "ready", meal: HELD, from: "cached", unconfirmed: "pending" });
+  });
+
+  it("1159g: a held copy is unconfirmed until this visit's GET answers that same meal", () => {
+    const opened = { from: "cached" as const, meal: HELD, edited: true };
+    const err = (error: unknown, isFetching: boolean) => ({ isError: true, error, data: undefined, isFetchedAfterMount: true, isFetching });
+    // Still out, or out again (a retry after a failure): its Save waits.
+    expect(resolveEditCopy({ ...base, opened, meal: { ...stalled, isFetching: true } })).toMatchObject({ meal: HELD, unconfirmed: "pending" });
+    expect(resolveEditCopy({ ...base, opened, meal: err(new ApiError(500, "x"), true) })).toMatchObject({ meal: HELD, unconfirmed: "pending" });
+    // Failed and nothing out: its Save says so (and asks the GET again).
+    expect(resolveEditCopy({ ...base, opened, meal: err(new ApiError(500, "x"), false) })).toMatchObject({ meal: HELD, unconfirmed: "failed" });
+    expect(resolveEditCopy({ ...base, opened, meal: err(new ApiError(429, "x"), false) })).toMatchObject({ meal: HELD, unconfirmed: "failed" });
+    // Answered with the same meal: confirmed, so its Save goes through.
+    const same = resolveEditCopy({ ...base, opened, meal: { ...answered, data: { ...HELD } } });
+    expect(same).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    // A fresh form is this visit's answer: never unconfirmed.
+    expect(resolveEditCopy({ ...base, meal: answered })).not.toHaveProperty("unconfirmed");
+  });
+
+  it("1159g (N2): a 404 or 410 answering after a form is open is gone, held or fresh", () => {
+    const gone = (status: number) => ({ isError: true, error: new ApiError(status, "x"), data: undefined, isFetchedAfterMount: true });
+    for (const status of [404, 410]) {
+      expect(resolveEditCopy({ ...base, opened: { from: "cached", meal: HELD, edited: true }, meal: gone(status) })).toEqual({ status: "missing" });
+      expect(resolveEditCopy({ ...base, opened: { from: "fresh", meal: FRESH, edited: true }, meal: gone(status) })).toEqual({ status: "missing" });
+    }
+    // Any other failure keeps the open form.
+    expect(resolveEditCopy({ ...base, opened: { from: "fresh", meal: FRESH, edited: false }, meal: { ...gone(500), error: new ApiError(500, "x") } })).toEqual({ status: "ready", meal: FRESH, from: "fresh" });
+  });
+
+  it("1159g: only 404 and 410 are the server saying the meal is gone", () => {
+    expect([404, 410].map((status) => isMealGone(new ApiError(status, "x")))).toEqual([true, true]);
+    expect([400, 401, 403, 409, 429, 500, 503].some((status) => isMealGone(new ApiError(status, "x")))).toBe(false);
+    expect(isMealGone(new TypeError("Failed to fetch"))).toBe(false);
+    expect(isMealGone(undefined)).toBe(false);
   });
 
   it("an open fresh form keeps its copy", () => {
@@ -892,7 +931,7 @@ describe("resolveEditCopy", () => {
 
   it("offline as before (ledger 766): a meal in hand opens, otherwise offline; the held list copy is not used", () => {
     expect(resolveEditCopy({ ...base, offline: true, waited: true })).toEqual({ status: "offline" });
-    expect(resolveEditCopy({ ...base, offline: true, meal: { isError: false, data: HELD, isFetchedAfterMount: false } })).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    expect(resolveEditCopy({ ...base, offline: true, meal: { isError: false, data: HELD, isFetchedAfterMount: false } })).toEqual({ status: "ready", meal: HELD, from: "cached", unconfirmed: "pending" });
     expect(resolveEditCopy({ ...base, offline: true, meal: answered })).toEqual({ status: "ready", meal: FRESH, from: "fresh" });
   });
 });

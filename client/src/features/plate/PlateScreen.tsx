@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   PLAN_NAME_MAX,
@@ -70,6 +70,7 @@ import {
   type ContainerEntry,
   type EditCopyFrom,
   type EditOpened,
+  type EditUnconfirmed,
   type PlateAction,
   type PlateEntry,
 } from "./plate.js";
@@ -134,7 +135,11 @@ export type PlateStart =
   | { status: "loading" }
   | { status: "offline" }
   | { status: "missing" }
-  | { status: "ready"; plate: PlateEntry[]; edit?: { meal: MealItem; from: EditCopyFrom; stale?: boolean } };
+  | {
+      status: "ready";
+      plate: PlateEntry[];
+      edit?: { meal: MealItem; from: EditCopyFrom; stale?: boolean; unconfirmed?: EditUnconfirmed };
+    };
 
 /** Edit with no held copy, no wait over and no form open yet. */
 const NO_EDIT_COPY = { cached: undefined, waited: false, opened: null };
@@ -166,7 +171,7 @@ export function resolvePlateStart(input: {
   offline: boolean;
   /** Edit: GET /api/meals/:id. `isFetchedAfterMount`: this visit's own
    * answer, not a copy another page cached (ledger 1152a). */
-  meal: { isError: boolean; error?: unknown; data: MealItem | undefined; isFetchedAfterMount: boolean };
+  meal: { isError: boolean; error?: unknown; data: MealItem | undefined; isFetchedAfterMount: boolean; isFetching?: boolean };
   /** Edit (ledger 1159b): the copy the device holds, whether the GET has had
    * its wait, and the form on screen (see `resolveEditCopy`). */
   edit?: { cached: MealItem | undefined; waited: boolean; opened: EditOpened | null };
@@ -200,7 +205,11 @@ export function resolvePlateStart(input: {
   if (input.mode === "edit") {
     const copy = resolveEditCopy({ offline: input.offline, meal: input.meal, ...(input.edit ?? NO_EDIT_COPY) });
     if (copy.status !== "ready") return { status: copy.status };
-    return { status: "ready", plate: fromMeal(copy.meal), edit: { meal: copy.meal, from: copy.from, stale: copy.stale } };
+    return {
+      status: "ready",
+      plate: fromMeal(copy.meal),
+      edit: { meal: copy.meal, from: copy.from, stale: copy.stale, unconfirmed: copy.unconfirmed },
+    };
   }
   if (input.mode === "serve") {
     const item = input.containers.find((candidate) => candidate.id === input.storageId);
@@ -325,6 +334,11 @@ export function PlateScreen() {
     const shown = editOpened.current;
     if (shown?.id !== editId || shown.from !== start.edit.from) editOpened.current = { id: editId, from: start.edit.from, meal: start.edit.meal, edited: false };
   }
+  const plateKey = `${mode}:${editId ?? storageId ?? params.slotId ?? ""}:${reloads}:${start.status === "ready" ? (start.edit?.from ?? "") : ""}`;
+  // Ledger 944, 1159g: `add=1` opens Add more on this visit's first plate
+  // only, never on a later one (a fresh copy replacing the held one, a reload).
+  const firstPlate = useRef<string | null>(null);
+  if (start.status === "ready") firstPlate.current ??= plateKey;
 
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -375,12 +389,14 @@ export function PlateScreen() {
 
       {!babyLoading && activeBaby && start.status === "ready" && !plannedMeal?.served && (
         <PlateForm
-          key={`${mode}:${editId ?? storageId ?? params.slotId ?? ""}:${reloads}:${start.edit?.from ?? ""}`}
+          key={plateKey}
           mode={mode}
           babyId={activeBaby.id}
           initialPlate={start.plate}
           meal={start.edit?.meal}
           stale={start.edit?.stale}
+          unconfirmed={start.edit?.unconfirmed}
+          onRetryMeal={() => void mealQuery.refetch({ cancelRefetch: false })}
           onEdited={
             mode === "edit"
               ? (edited) => {
@@ -418,7 +434,7 @@ export function PlateScreen() {
           onPlanGone={(mealId) => (mealId ? navigate(mealEditHref(mealId), { replace: true }) : setPlanGone(true))}
           // Ledger 944: `add=1` (a served meal's Add more) opens Add more on
           // the first plate only; a 409 reload starts the plate without it.
-          openAddMore={mode === "edit" && searchParams.get("add") === "1" && reloads === 0}
+          openAddMore={mode === "edit" && searchParams.get("add") === "1" && plateKey === firstPlate.current}
         />
       )}
     </div>
@@ -439,6 +455,12 @@ export interface PlateFormProps {
   /** Edit (ledger 1159b): `meal` is a held copy a newer one has passed, so
    * Save reloads the meal (`onMealChanged`) rather than undo that change. */
   stale?: boolean;
+  /** Edit (ledger 1159g): `meal` is a held copy this visit's GET has not
+   * matched yet. Its Save sends nothing: it waits for the GET (`pending`), or
+   * says it couldn't save and has the GET tried again (`failed`). */
+  unconfirmed?: EditUnconfirmed;
+  /** Edit (ledger 1159g): try the meal's GET again. */
+  onRetryMeal?: () => void;
   /** Edit (ledger 1159b), told on every render: whether the parent has
    * changed the meal or has one of the form's sheets open, so a fresher copy
    * arriving now must not replace the form. */
@@ -494,6 +516,8 @@ export function PlateForm({
   onPlanGone,
   openAddMore = false,
   stale = false,
+  unconfirmed,
+  onRetryMeal,
   onEdited,
 }: PlateFormProps) {
   const [entries, setEntries] = useState<PlateEntry[]>(initialPlate);
@@ -511,11 +535,22 @@ export function PlateForm({
   // Plan a meal's Name and Time (CD-Plan-Meal).
   const [planName, setPlanName] = useState(() => plan?.name ?? "");
   const [planTime, setPlanTime] = useState<string | null>(() => plan?.time ?? null);
+  // Ledger 1159g: a Save on a held copy waiting for this visit's GET, and
+  // one that couldn't go because that GET failed.
+  const [saveWaits, setSaveWaits] = useState(false);
+  const [heldFailed, setHeldFailed] = useState(false);
+  // Ledger 1159g: the form's pickers open now (When, a recipe's Ingredients).
+  const [openPickers, setOpenPickers] = useState<readonly string[]>([]);
+  const pickerOpen = (key: string) =>
+    onEdited
+      ? (open: boolean) => setOpenPickers((keys) => [...keys.filter((other) => other !== key), ...(open ? [key] : [])])
+      : undefined;
   // Ledger 1159b: a look (a tab, a sheet opened and closed) is not a change;
-  // what the save would send is.
+  // what the save would send is. Something open (1159g: a sheet, a picker, a
+  // waiting Save) holds the form too, so a fresher copy never closes it.
   const editInput = onEdited ? JSON.stringify(toMealInput(plate, { servedAt, reactionNote, notes })) : "";
   const [openedInput] = useState(editInput);
-  onEdited?.(editInput !== openedInput || addingMore || restocking !== null);
+  onEdited?.(editInput !== openedInput || addingMore || restocking !== null || openPickers.length > 0 || saveWaits);
 
   // Log meal's "Save leftovers to storage" (items 152-153, 348).
   const [leftoversOpen, setLeftoversOpen] = useState(false);
@@ -542,7 +577,7 @@ export function PlateForm({
   const offline = useIsOffline();
   // Offline a save pauses rather than fails: say neither "Saving…" nor
   // "Couldn't…", and keep every control usable (ledger 766, M9).
-  const busy = mutation.isPending && !offline;
+  const busy = (mutation.isPending || saveWaits) && !offline;
   // A plan takes nothing from a container yet, so nothing "runs out" here.
   const runOut = planning ? undefined : ranOutEntry(plate);
   // A planned meal's plate can hold a food deleted since (SPEC §3.5).
@@ -579,6 +614,18 @@ export function PlateForm({
    * checks and save as Save, then the plan day with Copy to… open. */
   function handleSubmit(event: React.FormEvent | MouseEvent, thenCopy = false) {
     event.preventDefault();
+    save(thenCopy);
+  }
+
+  // Ledger 1159g: the Save waiting for this visit's GET goes on once it has
+  // answered (and the device is online): it saves, reloads or says it failed.
+  useEffect(() => {
+    if (!saveWaits || unconfirmed === "pending" || offline) return;
+    setSaveWaits(false);
+    save();
+  });
+
+  function save(thenCopy = false) {
     const postSave = resolveSubmitAction(mealSavedRef.current, storageFailure !== null);
     if (postSave === "retry-storage") {
       saveStorage(storageFailure!);
@@ -590,6 +637,19 @@ export function PlateForm({
       return;
     }
     if (!attemptSubmit()) return;
+    setHeldFailed(false);
+    // Ledger 1159g: a held copy is never sent before this visit's GET has
+    // answered with that same meal (a change made elsewhere since it was
+    // cached would be quietly undone).
+    if (unconfirmed === "pending") {
+      setSaveWaits(true);
+      return;
+    }
+    if (unconfirmed === "failed") {
+      setHeldFailed(true);
+      onRetryMeal?.();
+      return;
+    }
     // A leave-out the recipe lost on another device: drop it, and the
     // recipe refetches (the mutation hooks), so the next save goes through.
     const dropStale = (error: unknown) => {
@@ -732,6 +792,7 @@ export function PlateForm({
                   planning={planning}
                   planWhen={planning && plan ? { date: plan.date, time: planTime, today: plan.today, timeZone: deviceTimeZone() } : undefined}
                   onAddToStorage={setRestocking}
+                  onOpenChange={pickerOpen(entryKey(entry))}
                   offline={offline}
                 />
               ))}
@@ -757,7 +818,7 @@ export function PlateForm({
         {!planning && (
           <>
             <Field label="When" htmlFor="plate-when">
-              <DateTimeField id="plate-when" value={servedAt} onChange={setServedAt} disabled={busy} />
+              <DateTimeField id="plate-when" value={servedAt} onChange={setServedAt} disabled={busy} onOpenChange={pickerOpen("when")} />
             </Field>
 
             {/* Always visible (item 263): the reaction note feeds allergen tracking. */}
@@ -824,7 +885,7 @@ export function PlateForm({
 
         {/* A `meal_changed` refusal reloads the plate, which says so itself; a
             plan's "served" or "gone" answer leaves the page. */}
-        {mutation.isError &&
+        {(mutation.isError || heldFailed) &&
           !offline &&
           !blocked &&
           !isMealChanged(mutation.error) &&

@@ -64,6 +64,9 @@ interface RowProps<E extends PlateEntry> {
   onAddToStorage?: ((entry: ContainerEntry) => void) | undefined;
   /** The add waits offline, like every write (SPEC §4.4). */
   offline?: boolean;
+  /** Told when a recipe's Ingredients opens and closes (Edit meal holds its
+   * form while it is open, ledger 1159g). */
+  onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 /**
@@ -153,7 +156,7 @@ export function FoodItemRow({ entry, dispatch, disabled, planning }: RowProps<Fo
  * Ingredients: it cannot tell what was left out from what the recipe gained
  * since, so ticks would claim foods the baby never had (chair 2026-10-26).
  */
-export function RecipeItemRow({ entry, dispatch, disabled, planning }: RowProps<RecipeEntry>) {
+export function RecipeItemRow({ entry, dispatch, disabled, planning, onOpenChange }: RowProps<RecipeEntry>) {
   const [open, setOpen] = useState(false);
   const detail = useRecipe(open ? entry.recipe.id : undefined);
   const key = entryKey(entry);
@@ -199,7 +202,10 @@ export function RecipeItemRow({ entry, dispatch, disabled, planning }: RowProps<
             type="button"
             aria-expanded={open}
             aria-controls={panelId}
-            onClick={() => setOpen(!open)}
+            onClick={() => {
+              setOpen(!open);
+              onOpenChange?.(!open);
+            }}
             className={`-mt-3.5 -mb-2.5 inline-flex min-h-11 items-center gap-[3px] rounded-[var(--radius-sm)] font-bold text-[var(--color-accent)] ${FOCUS_RING}`}
           >
             <span className="leading-4">Ingredients</span>

@@ -13,7 +13,9 @@ const h = vi.hoisted(() => ({
   meal: { data: undefined as unknown, isError: false, error: undefined as unknown, isFetchedAfterMount: false },
   copy: { cached: undefined as unknown, waited: false },
   refetches: 0,
+  refetchArgs: [] as unknown[],
   editId: "",
+  search: "",
   offline: false,
   cachedArgs: [] as unknown[],
 }));
@@ -37,7 +39,7 @@ vi.mock("react", async (importOriginal) => ({
 }));
 vi.mock("react-router-dom", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  useSearchParams: () => [new URLSearchParams(`edit=${h.editId}`)],
+  useSearchParams: () => [new URLSearchParams(`edit=${h.editId}${h.search}`)],
   useParams: () => ({}),
   useNavigate: () => () => undefined,
 }));
@@ -48,8 +50,9 @@ vi.mock("../tracking/hooks.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useMeal: () => ({
     ...h.meal,
-    refetch: async () => {
+    refetch: async (...args: unknown[]) => {
       h.refetches++;
+      h.refetchArgs = args;
       return {};
     },
   }),
@@ -131,7 +134,9 @@ beforeEach(() => {
   h.refs = [];
   h.states = [];
   h.refetches = 0;
+  h.refetchArgs = [];
   h.editId = MEAL_ID;
+  h.search = "";
   h.offline = false;
   h.meal = { ...stalled };
   h.copy = { cached: HELD, waited: false };
@@ -262,5 +267,68 @@ describe("Edit meal on a stalled GET (ledger 1159b)", () => {
     const gone = render();
     expect(has(gone, EmptyState)).toBe(true);
     expect(form(gone)).toBeUndefined();
+  });
+
+  // Ledger 1159g (N1): the held form is told its copy is unconfirmed until
+  // this visit's GET has answered that same meal.
+  it("a held copy is unconfirmed while its GET is out, failed after a failure, confirmed once it matches", () => {
+    h.copy = { cached: HELD, waited: true };
+    const held = form(render())!;
+    expect(held.props.unconfirmed).toBe("pending");
+    (held.props.onEdited as (edited: boolean) => void)(true);
+    h.meal = { ...stalled, isError: true, error: new ApiError(500, "x"), isFetchedAfterMount: true };
+    const failed = form(render())!;
+    expect(failed.key).toBe(held.key);
+    expect(failed.props.unconfirmed).toBe("failed");
+    // Its retry asks the meal again, joining a request already out.
+    (failed.props.onRetryMeal as () => void)();
+    expect(h.refetches).toBe(1);
+    expect(h.refetchArgs).toEqual([{ cancelRefetch: false }]);
+    h.meal = { ...h.meal, isFetching: true } as typeof h.meal;
+    expect(form(render())!.props.unconfirmed).toBe("pending");
+    h.meal = { ...answered, data: { ...HELD } };
+    const matched = form(render())!;
+    expect(matched.key).toBe(held.key);
+    expect(matched.props.unconfirmed).toBeUndefined();
+    expect(matched.props.stale).toBeUndefined();
+  });
+
+  it("a fresh form is never unconfirmed", () => {
+    h.meal = { ...answered };
+    expect(form(render())!.props.unconfirmed).toBeUndefined();
+  });
+
+  // Ledger 1159g (N2): the server says the meal is gone after the held copy is on screen.
+  it("a 404 or 410 answering after the held copy opened is 'That meal is gone', not a form", () => {
+    for (const status of [404, 410]) {
+      h.states = [];
+      h.refs = [];
+      h.meal = { ...stalled };
+      h.copy = { cached: HELD, waited: true };
+      const held = form(render())!;
+      (held.props.onEdited as (edited: boolean) => void)(true);
+      h.meal = { ...stalled, isError: true, error: new ApiError(status, "x"), isFetchedAfterMount: true };
+      const gone = render();
+      expect(form(gone)).toBeUndefined();
+      expect(has(gone, EmptyState)).toBe(true);
+    }
+  });
+
+  // Ledger 1159g (N3b): add=1 opens Add more on the visit's first plate only.
+  it("add=1: Add more opens on the first plate, never again on the fresh copy that replaces it", () => {
+    h.search = "&add=1";
+    h.copy = { cached: HELD, waited: true };
+    const held = form(render())!;
+    expect(held.props.openAddMore).toBe(true);
+    expect(form(render())!.props.openAddMore).toBe(true);
+    h.meal = { ...answered };
+    const fresh = form(render())!;
+    expect(fresh.key).not.toBe(held.key);
+    expect(fresh.props.openAddMore).toBe(false);
+    expect(form(render())!.props.openAddMore).toBe(false);
+    // A fast fresh copy is the first plate: it opens there.
+    h.states = [];
+    h.refs = [];
+    expect(form(render())!.props.openAddMore).toBe(true);
   });
 });

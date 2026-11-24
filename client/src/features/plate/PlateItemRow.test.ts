@@ -188,6 +188,17 @@ describe("a fresh recipe (CD-Leave-Out)", () => {
     expect(h.recipeIds).toEqual([undefined]);
   });
 
+  // Ledger 1159g: Edit meal holds its form while a recipe's Ingredients is open.
+  it("tells onOpenChange when Ingredients opens and closes", () => {
+    const told: boolean[] = [];
+    const onOpenChange = (open: boolean) => told.push(open);
+    const toggle = () => click(all(tree(RECIPE, false, { onOpenChange }), (el) => el.props["aria-controls"] === `ingredients-${PASTA.id}`)[0]!);
+    toggle();
+    expect(told).toEqual([true]);
+    toggle();
+    expect(told).toEqual([true, false]);
+  });
+
   it("shows Left out: … beside Ingredients once something is unticked", () => {
     const out = html({ ...RECIPE, leftOut: [CASHEW] });
     expect(out).toContain(

@@ -251,3 +251,32 @@ describe("ledger 713 — a tapped row survives the 120ms scroll-settle (no jump 
     expect(scrolls.at(-1)).toEqual({ top: 3 * WHEEL_ROW_HEIGHT, behavior: "auto" });
   });
 });
+
+// Ledger 1159g: Edit meal holds its form while the picker is open.
+describe("onOpenChange", () => {
+  it("is told on open, on a Save that commits, and on cancel; not on a refused Save; never while disabled", () => {
+    h.reset();
+    const told: boolean[] = [];
+    const props = { value: new Date(2026, 8, 8, 13, 0), onChange: () => {}, now: NOW, onOpenChange: (open: boolean) => told.push(open) };
+    let v = renderField(props);
+    v.button.props.onClick?.();
+    expect(told).toEqual([true]);
+    v = renderField(props);
+    v.body.props.onDraftChange?.({ dayIndex: 0, hour12: 11, minute: 59, meridiem: "PM" });
+    v = renderField(props);
+    v.footer.props.onSave?.(); // a future time: the sheet stays open
+    expect(told).toEqual([true]);
+    v = renderField(props);
+    v.body.props.onDraftChange?.({ dayIndex: 0, hour12: 1, minute: 0, meridiem: "PM" });
+    v = renderField(props);
+    v.footer.props.onSave?.();
+    expect(told).toEqual([true, false]);
+    v = renderField(props);
+    v.button.props.onClick?.();
+    v = renderField(props);
+    (v.sheet.props as { onClose?: () => void }).onClose?.();
+    expect(told).toEqual([true, false, true, false]);
+    renderField({ ...props, disabled: true }).button.props.onClick?.();
+    expect(told).toHaveLength(4);
+  });
+});

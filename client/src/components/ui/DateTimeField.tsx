@@ -630,6 +630,9 @@ interface DateTimeFieldProps {
   daysBack?: number;
   /** Injectable "now" for deterministic tests; defaults to the real current time. */
   now?: Date;
+  /** Told when the picker opens and closes (Edit meal holds its form while
+   * it is open, ledger 1159g). */
+  onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 /**
@@ -640,7 +643,7 @@ interface DateTimeFieldProps {
  * hour, minute, AM/PM); "Save" commits the draft to `onChange`, "Cancel"
  * (or the Sheet's own backdrop/Escape handling) discards it.
  */
-export function DateTimeField({ id, value, onChange, disabled = false, daysBack = DEFAULT_DAYS_BACK, now }: DateTimeFieldProps) {
+export function DateTimeField({ id, value, onChange, disabled = false, daysBack = DEFAULT_DAYS_BACK, now, onOpenChange }: DateTimeFieldProps) {
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   const [open, setOpen] = useState(false);
@@ -660,6 +663,7 @@ export function DateTimeField({ id, value, onChange, disabled = false, daysBack 
     setDraft(resolvePresetDraft(value, openedAt));
     setSaveError(null);
     setOpen(true);
+    onOpenChange?.(true);
   }
 
   function handleSave() {
@@ -673,6 +677,7 @@ export function DateTimeField({ id, value, onChange, disabled = false, daysBack 
     setSaveError(null);
     onChange(action.value);
     setOpen(false);
+    onOpenChange?.(false);
   }
 
   function handleDraftChange(next: SplitDateTime) {
@@ -682,6 +687,7 @@ export function DateTimeField({ id, value, onChange, disabled = false, daysBack 
 
   function handleCancel() {
     setOpen(false);
+    onOpenChange?.(false);
   }
 
   const currentNow = open ? anchorNow : (now ?? new Date());
