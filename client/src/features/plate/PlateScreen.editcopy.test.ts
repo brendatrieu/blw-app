@@ -13,7 +13,6 @@ const h = vi.hoisted(() => ({
   meal: { data: undefined as unknown, isError: false, error: undefined as unknown, isFetchedAfterMount: false },
   copy: { cached: undefined as unknown, waited: false },
   refetches: 0,
-  refetchArgs: [] as unknown[],
   editId: "",
   search: "",
   offline: false,
@@ -50,9 +49,8 @@ vi.mock("../tracking/hooks.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useMeal: () => ({
     ...h.meal,
-    refetch: async (...args: unknown[]) => {
+    refetch: async () => {
       h.refetches++;
-      h.refetchArgs = args;
       return {};
     },
   }),
@@ -134,7 +132,6 @@ beforeEach(() => {
   h.refs = [];
   h.states = [];
   h.refetches = 0;
-  h.refetchArgs = [];
   h.editId = MEAL_ID;
   h.search = "";
   h.offline = false;
@@ -280,10 +277,6 @@ describe("Edit meal on a stalled GET (ledger 1159b)", () => {
     const failed = form(render())!;
     expect(failed.key).toBe(held.key);
     expect(failed.props.unconfirmed).toBe("failed");
-    // Its retry asks the meal again, joining a request already out.
-    (failed.props.onRetryMeal as () => void)();
-    expect(h.refetches).toBe(1);
-    expect(h.refetchArgs).toEqual([{ cancelRefetch: false }]);
     h.meal = { ...h.meal, isFetching: true } as typeof h.meal;
     expect(form(render())!.props.unconfirmed).toBe("pending");
     h.meal = { ...answered, data: { ...HELD } };

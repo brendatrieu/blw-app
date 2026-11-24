@@ -408,7 +408,8 @@ export const isMealGone = (error: unknown): boolean =>
  *   an item added or a field changed elsewhere, which the server cannot tell
  *   from an edit).
  * - Until the GET has answered with that same meal, the held copy is
- *   `unconfirmed`, and its Save sends nothing (it waits, or says it failed).
+ *   `unconfirmed`, and its Save PATCHes only once a GET has matched it
+ *   (`useUpdateMeal`'s `held`, which outlives the page).
  * - Offline, a meal in hand still opens (Save waits, ledger 766).
  * - No copy at all: loading, then `missing` on a failure.
  */

@@ -42,9 +42,6 @@ const h = vi.hoisted(() => {
       if (!(i in store.refs)) store.refs[i] = { current: init };
       return store.refs[i];
     },
-    // Ledger 1159g: the form's one effect (a Save waiting on the meal's GET)
-    // runs as the render reaches it; it returns no cleanup.
-    useEffect: (effect: () => void) => effect(),
   };
 });
 
@@ -52,7 +49,6 @@ vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useState: h.useState,
   useRef: h.useRef,
-  useEffect: h.useEffect,
 }));
 
 const recorder = (calls: typeof h.creates) => ({
@@ -395,103 +391,82 @@ describe("Edit tells the page whether the meal was changed (ledger 1159b)", () =
   });
 });
 
-// Ledger 1159g (N1): a held copy's Save never sends a PATCH before this
-// visit's GET has answered with that same meal.
+// Ledger 1159g (N1, refix 1): a held copy's Save hands the copy to the
+// mutation as `held`, which PATCHes only once a GET has matched it
+// (useUpdateMeal.held.test.ts), so a Save waiting there outlives the page.
 describe("Edit's Save on a held copy (ledger 1159g)", () => {
-  let retries = 0;
-  const held = (extra: Record<string, unknown> = {}) =>
-    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "pending", onRetryMeal: () => retries++, ...extra });
-  const answer = (change: Record<string, unknown>) => {
-    props = { ...props, ...change };
-    return again();
-  };
-  beforeEach(() => {
-    retries = 0;
+  type Sent = { id: string; input: { notes: string | null }; held?: { meal: unknown; latest: () => { notes: string | null } } };
+  const sent = () => h.updates.map((call) => call.input as Sent);
+
+  it("an unconfirmed copy (its GET out, or failed) goes as `held`; a matched or fresh one goes plain", () => {
+    for (const unconfirmed of ["pending", "failed"]) {
+      h.updates.length = 0;
+      render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed });
+      submit();
+      expect(sent()).toHaveLength(1);
+      expect(sent()[0]!.id).toBe(MEAL.id);
+      expect(sent()[0]!.held!.meal).toBe(MEAL);
+    }
+    h.updates.length = 0;
+    render("edit", fromMeal(MEAL), { meal: MEAL });
+    submit();
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0]!.held).toBeUndefined();
   });
 
-  it("waits while the GET is out (Saving…, and the form held), then sends exactly one PATCH once it matched", () => {
+  it("while it is out: Saving…, the form held (a fresher copy never replaces it), and Enter sends nothing more", () => {
     const told: boolean[] = [];
-    held({ onEdited: (edited: boolean) => told.push(edited) });
+    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "pending", onEdited: (edited: boolean) => told.push(edited) });
+    expect(told.at(-1)).toBe(false);
     submit();
+    h.mutation.isPending = true;
     const waiting = again();
-    expect(h.updates).toEqual([]);
     expect(saveButton(waiting).props.children).toBe("Saving…");
     expect(saveButton(waiting).props.disabled).toBe(true);
     expect(told.at(-1)).toBe(true);
-    // Enter again while it waits: still nothing, and still one PATCH later.
     submit();
-    expect(h.updates).toEqual([]);
-    // A re-render with the GET still out changes nothing.
-    answer({ unconfirmed: "pending" });
-    expect(h.updates).toEqual([]);
-    // The GET answered the same meal.
-    answer({ unconfirmed: undefined });
-    again();
-    again();
-    expect(h.updates).toHaveLength(1);
-    expect((h.updates[0]!.input as { id: string }).id).toBe(MEAL.id);
-    expect(saveButton(again()).props.children).toBe("Save");
-    expect(retries).toBe(0);
+    expect(sent()).toHaveLength(1);
   });
 
-  it("changed somewhere else meanwhile: no PATCH, the page reloads the meal (the notice)", () => {
-    held();
+  it("what goes is the form as it is when the GET has matched: a note typed while it waited goes too", () => {
+    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "pending" });
+    const notes = () => findAll(again(), byType(Textarea))[1]!;
+    (notes().props.onChange as (event: unknown) => void)({ target: { value: "first" } });
     submit();
+    h.mutation.isPending = true;
+    (notes().props.onChange as (event: unknown) => void)({ target: { value: "first + second" } });
     again();
-    answer({ unconfirmed: undefined, stale: true });
-    again();
-    expect(h.updates).toEqual([]);
+    expect(sent()[0]!.input.notes).toBe("first");
+    expect(sent()[0]!.held!.latest().notes).toBe("first + second");
+  });
+
+  it("the GET found it changed (the 409 meal_changed): the page reloads the meal, with no message here", () => {
+    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "pending" });
+    submit();
+    const changed = new ApiError(409, "x", { error: "meal_changed" });
+    h.updates[0]!.options.onError!(changed);
     expect(mealChanged).toEqual(["edit"]);
-  });
-
-  it("the GET failed: no PATCH, 'Couldn't save that — try again.', and the GET is asked again", () => {
-    held();
-    submit();
-    again();
-    answer({ unconfirmed: "failed" });
-    const failed = again();
-    expect(h.updates).toEqual([]);
-    expect(text(failed)).toContain("Couldn't save that — try again.");
-    expect(retries).toBe(1);
-    // A Save on a copy already known failed says so at once, and asks again.
-    held({ unconfirmed: "failed" });
-    submit();
-    expect(h.updates).toEqual([]);
-    expect(text(again())).toContain("Couldn't save that — try again.");
-    expect(saveButton(again()).props.children).toBe("Save");
-    expect(retries).toBe(1 + 1);
-    // Once that retry has matched, the next Save goes through, and the message goes.
-    answer({ unconfirmed: undefined });
-    submit();
-    expect(h.updates).toHaveLength(1);
+    h.mutation.isError = true;
+    h.mutation.error = changed;
     expect(text(again())).not.toContain("Couldn't save that — try again.");
   });
 
-  it("offline, Save waits as ever (766): nothing sent; a waiting Save goes on only once back online", () => {
-    held();
-    h.network.offline = true;
-    const offline = again();
-    expect(saveButton(offline).props.disabled).toBe(true);
+  it("the GET failed: 'Couldn't save that — try again.', and the next Save goes again", () => {
+    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "failed" });
     submit();
-    again();
-    expect(h.updates).toEqual([]);
-    h.network.offline = false;
+    h.mutation.isError = true;
+    h.mutation.error = new ApiError(500, "x");
+    expect(text(again())).toContain("Couldn't save that — try again.");
     submit();
-    again();
-    h.network.offline = true;
-    answer({ unconfirmed: undefined });
-    again();
-    expect(h.updates).toEqual([]);
-    h.network.offline = false;
-    again();
-    expect(h.updates).toHaveLength(1);
+    expect(sent()).toHaveLength(2);
   });
 
-  it("a copy the GET matched (or a fresh one) saves at once", () => {
-    render("edit", fromMeal(MEAL), { meal: MEAL, onRetryMeal: () => retries++ });
+  it("offline, Save waits as ever (766): nothing sent", () => {
+    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "pending" });
+    h.network.offline = true;
+    expect(saveButton(again()).props.disabled).toBe(true);
     submit();
-    expect(h.updates).toHaveLength(1);
-    expect(retries).toBe(0);
+    expect(sent()).toEqual([]);
   });
 });
 

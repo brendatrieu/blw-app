@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
+import { useRef, useState, type ChangeEvent, type MouseEvent } from "react";
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   PLAN_NAME_MAX,
@@ -396,7 +396,6 @@ export function PlateScreen() {
           meal={start.edit?.meal}
           stale={start.edit?.stale}
           unconfirmed={start.edit?.unconfirmed}
-          onRetryMeal={() => void mealQuery.refetch({ cancelRefetch: false })}
           onEdited={
             mode === "edit"
               ? (edited) => {
@@ -456,11 +455,9 @@ export interface PlateFormProps {
    * Save reloads the meal (`onMealChanged`) rather than undo that change. */
   stale?: boolean;
   /** Edit (ledger 1159g): `meal` is a held copy this visit's GET has not
-   * matched yet. Its Save sends nothing: it waits for the GET (`pending`), or
-   * says it couldn't save and has the GET tried again (`failed`). */
+   * matched yet. Its Save hands it to `useUpdateMeal` as `held`, which
+   * PATCHes only once a GET has answered with that same meal. */
   unconfirmed?: EditUnconfirmed;
-  /** Edit (ledger 1159g): try the meal's GET again. */
-  onRetryMeal?: () => void;
   /** Edit (ledger 1159b), told on every render: whether the parent has
    * changed the meal or has one of the form's sheets open, so a fresher copy
    * arriving now must not replace the form. */
@@ -517,7 +514,6 @@ export function PlateForm({
   openAddMore = false,
   stale = false,
   unconfirmed,
-  onRetryMeal,
   onEdited,
 }: PlateFormProps) {
   const [entries, setEntries] = useState<PlateEntry[]>(initialPlate);
@@ -535,22 +531,21 @@ export function PlateForm({
   // Plan a meal's Name and Time (CD-Plan-Meal).
   const [planName, setPlanName] = useState(() => plan?.name ?? "");
   const [planTime, setPlanTime] = useState<string | null>(() => plan?.time ?? null);
-  // Ledger 1159g: a Save on a held copy waiting for this visit's GET, and
-  // one that couldn't go because that GET failed.
-  const [saveWaits, setSaveWaits] = useState(false);
-  const [heldFailed, setHeldFailed] = useState(false);
   // Ledger 1159g: the form's pickers open now (When, a recipe's Ingredients).
   const [openPickers, setOpenPickers] = useState<readonly string[]>([]);
   const pickerOpen = (key: string) =>
     onEdited
       ? (open: boolean) => setOpenPickers((keys) => [...keys.filter((other) => other !== key), ...(open ? [key] : [])])
       : undefined;
+  const mealInput = toMealInput(plate, { servedAt, reactionNote, notes });
+  // Ledger 1159g: the form as it is now, for a held copy's Save that goes
+  // once its GET has matched (or after the parent has left).
+  const latestInput = useRef(mealInput);
+  latestInput.current = mealInput;
   // Ledger 1159b: a look (a tab, a sheet opened and closed) is not a change;
-  // what the save would send is. Something open (1159g: a sheet, a picker, a
-  // waiting Save) holds the form too, so a fresher copy never closes it.
-  const editInput = onEdited ? JSON.stringify(toMealInput(plate, { servedAt, reactionNote, notes })) : "";
+  // what the save would send is.
+  const editInput = onEdited ? JSON.stringify(mealInput) : "";
   const [openedInput] = useState(editInput);
-  onEdited?.(editInput !== openedInput || addingMore || restocking !== null || openPickers.length > 0 || saveWaits);
 
   // Log meal's "Save leftovers to storage" (items 152-153, 348).
   const [leftoversOpen, setLeftoversOpen] = useState(false);
@@ -574,10 +569,13 @@ export function PlateForm({
   const savePlan = useSavePlannedMeal(babyId);
   const planning = mode === "plan";
   const mutation = planning ? savePlan : mode === "edit" ? updateMeal : createMeal;
+  // Something open (1159g: a sheet, a picker, a Save in flight) holds the
+  // form too, so a fresher copy never closes it.
+  onEdited?.(editInput !== openedInput || addingMore || restocking !== null || openPickers.length > 0 || mutation.isPending);
   const offline = useIsOffline();
   // Offline a save pauses rather than fails: say neither "Saving…" nor
   // "Couldn't…", and keep every control usable (ledger 766, M9).
-  const busy = (mutation.isPending || saveWaits) && !offline;
+  const busy = mutation.isPending && !offline;
   // A plan takes nothing from a container yet, so nothing "runs out" here.
   const runOut = planning ? undefined : ranOutEntry(plate);
   // A planned meal's plate can hold a food deleted since (SPEC §3.5).
@@ -617,14 +615,6 @@ export function PlateForm({
     save(thenCopy);
   }
 
-  // Ledger 1159g: the Save waiting for this visit's GET goes on once it has
-  // answered (and the device is online): it saves, reloads or says it failed.
-  useEffect(() => {
-    if (!saveWaits || unconfirmed === "pending" || offline) return;
-    setSaveWaits(false);
-    save();
-  });
-
   function save(thenCopy = false) {
     const postSave = resolveSubmitAction(mealSavedRef.current, storageFailure !== null);
     if (postSave === "retry-storage") {
@@ -637,19 +627,6 @@ export function PlateForm({
       return;
     }
     if (!attemptSubmit()) return;
-    setHeldFailed(false);
-    // Ledger 1159g: a held copy is never sent before this visit's GET has
-    // answered with that same meal (a change made elsewhere since it was
-    // cached would be quietly undone).
-    if (unconfirmed === "pending") {
-      setSaveWaits(true);
-      return;
-    }
-    if (unconfirmed === "failed") {
-      setHeldFailed(true);
-      onRetryMeal?.();
-      return;
-    }
     // A leave-out the recipe lost on another device: drop it, and the
     // recipe refetches (the mutation hooks), so the next save goes through.
     const dropStale = (error: unknown) => {
@@ -692,7 +669,7 @@ export function PlateForm({
       );
       return;
     }
-    const input = toMealInput(plate, { servedAt, reactionNote, notes });
+    const input = mealInput;
     if (mode === "planServe" && plan?.slotId) {
       // Linked to its planned meal in the same write (SPEC §3.5).
       createMeal.mutate(
@@ -709,8 +686,10 @@ export function PlateForm({
       return;
     }
     if (mode === "edit" && meal) {
+      // Ledger 1159g: a held copy goes only once a GET has matched it (a
+      // change made elsewhere since it was cached would be quietly undone).
       updateMeal.mutate(
-        { id: meal.id, input },
+        { id: meal.id, input, held: unconfirmed ? { meal, latest: () => latestInput.current } : undefined },
         {
           onSuccess: finish,
           onError: (error) => {
@@ -885,7 +864,7 @@ export function PlateForm({
 
         {/* A `meal_changed` refusal reloads the plate, which says so itself; a
             plan's "served" or "gone" answer leaves the page. */}
-        {(mutation.isError || heldFailed) &&
+        {mutation.isError &&
           !offline &&
           !blocked &&
           !isMealChanged(mutation.error) &&

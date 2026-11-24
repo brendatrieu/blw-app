@@ -450,7 +450,31 @@ function invalidatePlateQueries(queryClient: QueryClient): void {
 export function useUpdateMeal(babyId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input }: { id: string; input: UpdatePlateMealInput }) => updateMeal(id, input),
+    // Ledger 1159g: `held.meal` is the copy Edit built its form from while
+    // the meal's GET stalled (1159b). It is sent only once that GET (the one
+    // still out, else a new one) has answered with this same meal; a 404 or a
+    // failure lands on the meal's query as the page's own answer. A meal that
+    // changed since is the server's own 409 `meal_changed`, found before
+    // sending. Done here, not in the form, so a Save waiting on that GET
+    // still lands when the parent leaves the page, as any PATCH does. What
+    // goes is the form as it is then (`held.latest`): an edit made while it
+    // waited goes too.
+    mutationFn: async ({
+      id,
+      input,
+      held,
+    }: {
+      id: string;
+      input: UpdatePlateMealInput;
+      held?: { meal: MealItem; latest: () => UpdatePlateMealInput };
+    }) => {
+      if (!held) return updateMeal(id, input);
+      const now = await queryClient.fetchQuery({ queryKey: trackingKeys.meal(id), queryFn: () => fetchMeal(id), gcTime: 0 });
+      if (JSON.stringify(now) !== JSON.stringify(held.meal)) {
+        throw new ApiError(409, "This meal was changed somewhere else.", { error: "meal_changed" });
+      }
+      return updateMeal(id, held.latest());
+    },
     // An edit is not a new meal, so it never sends `meal_logged` — but it IS
     // a meal mutation that can fail, and the quality panel counts those.
     onError: (error) => {
