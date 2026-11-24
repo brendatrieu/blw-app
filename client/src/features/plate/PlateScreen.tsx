@@ -565,7 +565,7 @@ export function PlateForm({
     leftoversSaved: leftoversOpen,
     containers: plate.flatMap((entry) => (entry.kind === "storage" && entry.container ? [entry.container] : [])),
   });
-  const updateMeal = useUpdateMeal(babyId);
+  const updateMeal = useUpdateMeal(babyId, meal?.id);
   const savePlan = useSavePlannedMeal(babyId);
   const planning = mode === "plan";
   const mutation = planning ? savePlan : mode === "edit" ? updateMeal : createMeal;

@@ -11,8 +11,8 @@ const h = vi.hoisted(() => ({ offline: false, isError: false, babyIds: [] as unk
 vi.mock("../../../lib/online.js", () => ({ useIsOffline: () => h.offline }));
 vi.mock("../hooks.js", () => ({
   useMeals: () => ({ data: { items: h.meals } }),
-  useUpdateMeal: (babyId: unknown) => {
-    h.babyIds.push(babyId);
+  useUpdateMeal: (babyId: unknown, mealId: unknown) => {
+    h.babyIds.push([babyId, mealId]);
     return { mutate: (variables: unknown) => h.mutations.push(variables), isPending: false, isError: h.isError };
   },
 }));
@@ -46,9 +46,9 @@ beforeEach(() => {
 });
 
 describe("RatedMealLines (ledger 939/944)", () => {
-  it("saves through the logged meal's own baby", () => {
+  it("saves through the logged meal's own baby, one at a time with that meal's other saves (1159g)", () => {
     render();
-    expect(h.babyIds).toEqual(["baby-7"]);
+    expect(h.babyIds).toEqual([["baby-7", MEAL.id]]);
   });
 
   it("each look keeps its card's plate and name, the stars lined up under the name and above a stretched link", () => {

@@ -21,6 +21,7 @@ const h = vi.hoisted(() => {
     network: { offline: false },
     creates: [] as Call[],
     updates: [] as Call[],
+    updateHooks: [] as unknown[][],
     planSaves: [] as Call[],
     containersSaved: [] as Call[],
     storage: { isPending: false },
@@ -69,7 +70,10 @@ vi.mock("../tracking/hooks.js", async (importOriginal) => ({
     h.usage.push(usage);
     return recorder(h.creates);
   },
-  useUpdateMeal: () => recorder(h.updates),
+  useUpdateMeal: (...args: unknown[]) => {
+    h.updateHooks.push(args);
+    return recorder(h.updates);
+  },
   // Ledger 1159b: no held copy, no wait over (its timer is an effect).
   useCachedMeal: () => ({ cached: undefined, waited: false }),
   useMeal: (mealId: string | undefined) => ({
@@ -250,6 +254,7 @@ beforeEach(() => {
   props = {};
   h.creates.length = 0;
   h.updates.length = 0;
+  h.updateHooks.length = 0;
   h.planSaves.length = 0;
   h.containersSaved.length = 0;
   h.usage.length = 0;
@@ -397,6 +402,11 @@ describe("Edit tells the page whether the meal was changed (ledger 1159b)", () =
 describe("Edit's Save on a held copy (ledger 1159g)", () => {
   type Sent = { id: string; input: { notes: string | null }; held?: { meal: unknown; latest: () => { notes: string | null } } };
   const sent = () => h.updates.map((call) => call.input as Sent);
+
+  it("Edit saves through the meal's own hook, so its saves go one at a time (V-1159g c2 F2)", () => {
+    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "pending" });
+    expect(h.updateHooks.at(-1)).toEqual(["baby-1", MEAL.id]);
+  });
 
   it("an unconfirmed copy (its GET out, or failed) goes as `held`; a matched or fresh one goes plain", () => {
     for (const unconfirmed of ["pending", "failed"]) {

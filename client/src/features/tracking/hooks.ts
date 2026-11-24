@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { QueryObserver, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type {
   AllergenProgressResponse,
   CreatePlateMealInput,
@@ -447,18 +447,24 @@ function invalidatePlateQueries(queryClient: QueryClient): void {
  * off), so both the meal list and allergen progress are invalidated on
  * settle.
  */
-export function useUpdateMeal(babyId: string | undefined) {
+export function useUpdateMeal(babyId: string | undefined, mealId?: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    // Ledger 1159g: one meal's saves go one at a time, so a Save made while
+    // another waits (left the page, came back, saved again) confirms against
+    // what that one wrote rather than the GET answer both waited on.
+    ...(mealId ? { scope: { id: `meal:${mealId}` } } : {}),
     // Ledger 1159g: `held.meal` is the copy Edit built its form from while
     // the meal's GET stalled (1159b). It is sent only once that GET (the one
     // still out, else a new one) has answered with this same meal; a 404 or a
     // failure lands on the meal's query as the page's own answer. A meal that
     // changed since is the server's own 409 `meal_changed`, found before
     // sending. Done here, not in the form, so a Save waiting on that GET
-    // still lands when the parent leaves the page, as any PATCH does. What
-    // goes is the form as it is then (`held.latest`): an edit made while it
-    // waited goes too.
+    // still lands when the parent leaves the page, as any PATCH does: the
+    // GET is watched until it answers, because query-core stops retrying a
+    // GET nothing watches (the page gone) and drops it offline. What goes is
+    // the form as it is then (`held.latest`): an edit made while it waited
+    // goes too.
     mutationFn: async ({
       id,
       input,
@@ -469,7 +475,15 @@ export function useUpdateMeal(babyId: string | undefined) {
       held?: { meal: MealItem; latest: () => UpdatePlateMealInput };
     }) => {
       if (!held) return updateMeal(id, input);
-      const now = await queryClient.fetchQuery({ queryKey: trackingKeys.meal(id), queryFn: () => fetchMeal(id), gcTime: 0 });
+      const queryKey = trackingKeys.meal(id);
+      const queryFn = () => fetchMeal(id);
+      const unwatch = new QueryObserver(queryClient, { queryKey, queryFn, gcTime: 0, enabled: false }).subscribe(() => {});
+      let now: MealItem;
+      try {
+        now = await queryClient.fetchQuery({ queryKey, queryFn, gcTime: 0 });
+      } finally {
+        unwatch();
+      }
       if (JSON.stringify(now) !== JSON.stringify(held.meal)) {
         throw new ApiError(409, "This meal was changed somewhere else.", { error: "meal_changed" });
       }

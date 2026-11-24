@@ -58,7 +58,7 @@ export interface RatedMealLinesProps {
  * it, and nothing else does.
  */
 export function RatedMealLines({ meal, look }: RatedMealLinesProps) {
-  const updateMeal = useUpdateMeal(meal.babyId);
+  const updateMeal = useUpdateMeal(meal.babyId, meal.id);
   const offline = useIsOffline();
   const style = LOOK[look];
   const offlineId = `rate-offline-${meal.id}`;
