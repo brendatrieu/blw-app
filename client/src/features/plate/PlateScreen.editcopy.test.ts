@@ -13,6 +13,9 @@ const h = vi.hoisted(() => ({
   meal: { data: undefined as unknown, isError: false, error: undefined as unknown, isFetchedAfterMount: false },
   copy: { cached: undefined as unknown, waited: false },
   refetches: 0,
+  editId: "",
+  offline: false,
+  cachedArgs: [] as unknown[],
 }));
 
 vi.mock("react", async (importOriginal) => ({
@@ -34,13 +37,13 @@ vi.mock("react", async (importOriginal) => ({
 }));
 vi.mock("react-router-dom", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  useSearchParams: () => [new URLSearchParams(`edit=${MEAL_ID}`)],
+  useSearchParams: () => [new URLSearchParams(`edit=${h.editId}`)],
   useParams: () => ({}),
   useNavigate: () => () => undefined,
 }));
 vi.mock("../../components/ui/BackButton.js", () => ({ BackButton: () => null, useBackNavigate: () => () => undefined, useBackNavigateTo: () => () => undefined }));
 vi.mock("../babies/useActiveBaby.js", () => ({ useActiveBaby: () => ({ activeBaby: { id: "baby-1" }, isLoading: false }) }));
-vi.mock("../../lib/online.js", () => ({ useIsOffline: () => false }));
+vi.mock("../../lib/online.js", () => ({ useIsOffline: () => h.offline }));
 vi.mock("../tracking/hooks.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useMeal: () => ({
@@ -50,7 +53,10 @@ vi.mock("../tracking/hooks.js", async (importOriginal) => ({
       return {};
     },
   }),
-  useCachedMeal: () => h.copy,
+  useCachedMeal: (...args: unknown[]) => {
+    h.cachedArgs = args;
+    return h.copy;
+  },
 }));
 vi.mock("../catalog/hooks.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -125,6 +131,8 @@ beforeEach(() => {
   h.refs = [];
   h.states = [];
   h.refetches = 0;
+  h.editId = MEAL_ID;
+  h.offline = false;
   h.meal = { ...stalled };
   h.copy = { cached: HELD, waited: false };
 });
@@ -152,17 +160,73 @@ describe("Edit meal on a stalled GET (ledger 1159b)", () => {
     expect(form(render())!.key).toBe(fresh.key);
   });
 
-  it("once the parent has touched the held copy, the fresh copy never replaces it", () => {
+  it("once the parent has changed the held copy, the fresh copy never replaces it; Save then reloads", () => {
     h.copy = { cached: HELD, waited: true };
     const held = form(render())!;
-    (held.props.onEdited as () => void)();
+    expect(held.props.stale).toBeUndefined();
+    (held.props.onEdited as (edited: boolean) => void)(true);
     h.meal = { ...answered };
     const after = form(render())!;
     expect(after.key).toBe(held.key);
     expect(after.props.meal).toBe(HELD);
+    // Its Save would quietly undo the change made elsewhere (Mango, the notes).
+    expect(after.props.stale).toBe(true);
     // Even if the held copy itself goes from the cache meanwhile.
     h.copy = { cached: undefined, waited: true };
     expect(form(render())!.key).toBe(held.key);
+  });
+
+  it("a change reported while unchanged before (edited false) does not hold the held copy", () => {
+    h.copy = { cached: HELD, waited: true };
+    const held = form(render())!;
+    (held.props.onEdited as (edited: boolean) => void)(true);
+    (held.props.onEdited as (edited: boolean) => void)(false);
+    h.meal = { ...answered };
+    expect(form(render())!.props.meal).toBe(FRESH);
+  });
+
+  it("a change made after the fresh copy replaced the held one stays on the fresh form (no flip back)", () => {
+    h.copy = { cached: HELD, waited: true };
+    form(render());
+    h.meal = { ...answered };
+    const fresh = form(render())!;
+    (fresh.props.onEdited as (edited: boolean) => void)(true);
+    const after = form(render())!;
+    expect(after.key).toBe(fresh.key);
+    expect(after.props.meal).toBe(FRESH);
+    expect(after.props.stale).toBeUndefined();
+  });
+
+  it("a stale held copy's Save reloads from the fresh copy already in hand (no second GET)", () => {
+    h.copy = { cached: HELD, waited: true };
+    const held = form(render())!;
+    (held.props.onEdited as (edited: boolean) => void)(true);
+    h.meal = { ...answered };
+    (form(render())!.props.onMealChanged as () => void)();
+    const reloaded = form(render())!;
+    expect(h.refetches).toBe(0);
+    expect(reloaded.props.reloaded).toBe(true);
+    expect(reloaded.props.meal).toBe(FRESH);
+    expect(reloaded.props.stale).toBeUndefined();
+    expect(reloaded.key).not.toBe(held.key);
+  });
+
+  it("the wait is told whether the device is offline (time offline is no wait)", () => {
+    render();
+    expect(h.cachedArgs).toEqual([MEAL_ID, false]);
+    h.offline = true;
+    render();
+    expect(h.cachedArgs).toEqual([MEAL_ID, true]);
+  });
+
+  it("the form open for one meal is never another meal's", () => {
+    h.copy = { cached: HELD, waited: true };
+    form(render());
+    h.editId = "00000000-0000-4000-8000-000000000091";
+    h.copy = { cached: undefined, waited: false };
+    const other = render();
+    expect(form(other)).toBeUndefined();
+    expect(has(other, Skeleton)).toBe(true);
   });
 
   it("a fast fresh copy opens straight away: the held copy is never shown", () => {
@@ -176,9 +240,9 @@ describe("Edit meal on a stalled GET (ledger 1159b)", () => {
   it("a 409 reload starts over from the refetched meal, even on a touched held copy", async () => {
     h.copy = { cached: HELD, waited: true };
     const held = form(render())!;
-    (held.props.onEdited as () => void)();
-    h.meal = { ...answered };
+    (held.props.onEdited as (edited: boolean) => void)(true);
     (held.props.onMealChanged as () => void)();
+    h.meal = { ...answered };
     await vi.waitFor(() => expect(form(render())!.props.reloaded).toBe(true));
     const reloaded = form(render())!;
     expect(h.refetches).toBe(1);

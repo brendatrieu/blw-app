@@ -371,14 +371,16 @@ export const EDIT_FRESH_WAIT_MS = 2000;
 export type EditCopyFrom = "fresh" | "cached";
 
 /** The form Edit has on screen: the copy it was built from, and whether the
- * parent has touched it since. */
+ * parent has changed it (or has one of its sheets open) right now. */
 export interface EditOpened {
   from: EditCopyFrom;
   meal: MealItem;
   edited: boolean;
 }
 
-export type EditCopy = { status: "ready"; meal: MealItem; from: EditCopyFrom } | { status: "loading" | "offline" | "missing" };
+export type EditCopy =
+  | { status: "ready"; meal: MealItem; from: EditCopyFrom; stale?: boolean }
+  | { status: "loading" | "offline" | "missing" };
 
 /**
  * Which copy of the meal Edit meal builds its form from (ledger 1152a, 1159b).
@@ -389,9 +391,12 @@ export type EditCopy = { status: "ready"; meal: MealItem; from: EditCopyFrom } |
  *   the device holds opens instead (a stalled connection never leaves the
  *   page blank). A 4xx is the server's answer that the meal is gone, so it
  *   stays `missing` whatever the device holds.
- * - A form built from that held copy is replaced by the fresh one when it
- *   lands, until the parent touches the form; after that their edits stay
- *   (a save on a copy since replaced is the server's 409, which reloads).
+ * - A form built from that held copy is replaced by a fresh one that differs
+ *   when it lands, unless the parent has changed the form (or has one of its
+ *   sheets open). Then their edits stay and the copy is `stale`: its Save
+ *   reloads the meal with the "changed somewhere else" notice, as the
+ *   server's 409 does (a save on it would quietly undo an item added or a
+ *   field changed elsewhere, which the server cannot tell from an edit).
  * - Offline, a meal in hand still opens (Save waits, ledger 766).
  * - No copy at all: loading, then `missing` on a failure.
  */
@@ -410,7 +415,9 @@ export function resolveEditCopy(input: {
   const { meal, opened } = input;
   const fresh = meal.data && meal.isFetchedAfterMount && !meal.isError ? meal.data : undefined;
   if (opened) {
-    if (opened.from === "cached" && !opened.edited && fresh) return { status: "ready", meal: fresh, from: "fresh" };
+    if (opened.from === "cached" && fresh && JSON.stringify(fresh) !== JSON.stringify(opened.meal)) {
+      return opened.edited ? { status: "ready", meal: opened.meal, from: "cached", stale: true } : { status: "ready", meal: fresh, from: "fresh" };
+    }
     return { status: "ready", meal: opened.meal, from: opened.from };
   }
   if (fresh) return { status: "ready", meal: fresh, from: "fresh" };

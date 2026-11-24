@@ -857,6 +857,8 @@ describe("resolveEditCopy", () => {
     const failed = (error: unknown) => ({ ...base, meal: { isError: true, error, data: undefined, isFetchedAfterMount: true } });
     expect(resolveEditCopy(failed(new TypeError("Failed to fetch")))).toEqual({ status: "ready", meal: HELD, from: "cached" });
     expect(resolveEditCopy(failed(new ApiError(503, "x")))).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    expect(resolveEditCopy(failed(new ApiError(500, "x")))).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    expect(resolveEditCopy(failed(new ApiError(400, "x")))).toEqual({ status: "missing" });
     expect(resolveEditCopy(failed(new ApiError(404, "x")))).toEqual({ status: "missing" });
     expect(resolveEditCopy({ ...failed(new ApiError(404, "x")), waited: true })).toEqual({ status: "missing" });
     expect(resolveEditCopy({ ...failed(new ApiError(503, "x")), cached: undefined })).toEqual({ status: "missing" });
@@ -867,12 +869,17 @@ describe("resolveEditCopy", () => {
     expect(resolveEditCopy(erroredWithData)).toEqual({ status: "missing" });
   });
 
-  it("an open held copy: the fresh one replaces it until the parent touches it, then never", () => {
+  it("an open held copy: a fresh one that differs replaces it while unchanged; a changed one is kept, marked stale", () => {
     const opened = { from: "cached" as const, meal: HELD, edited: false };
     expect(resolveEditCopy({ ...base, opened })).toEqual({ status: "ready", meal: HELD, from: "cached" });
     expect(resolveEditCopy({ ...base, opened, meal: answered })).toEqual({ status: "ready", meal: FRESH, from: "fresh" });
     const touched = { ...opened, edited: true };
-    expect(resolveEditCopy({ ...base, opened: touched, meal: answered })).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    // Kept (their edits stay), but its Save must not quietly undo what changed elsewhere.
+    expect(resolveEditCopy({ ...base, opened: touched, meal: answered })).toEqual({ status: "ready", meal: HELD, from: "cached", stale: true });
+    // The same meal as held (a copy, not the same object): nothing to replace, nothing stale, no remount.
+    const same = { ...base, meal: { ...answered, data: { ...HELD } } };
+    expect(resolveEditCopy({ ...same, opened })).toEqual({ status: "ready", meal: HELD, from: "cached" });
+    expect(resolveEditCopy({ ...same, opened: touched })).toEqual({ status: "ready", meal: HELD, from: "cached" });
     // An open form never goes back to loading or gone, even when its copy leaves the cache.
     expect(resolveEditCopy({ ...base, opened, cached: undefined, waited: false })).toEqual({ status: "ready", meal: HELD, from: "cached" });
   });

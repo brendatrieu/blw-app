@@ -134,7 +134,7 @@ export type PlateStart =
   | { status: "loading" }
   | { status: "offline" }
   | { status: "missing" }
-  | { status: "ready"; plate: PlateEntry[]; edit?: { meal: MealItem; from: EditCopyFrom } };
+  | { status: "ready"; plate: PlateEntry[]; edit?: { meal: MealItem; from: EditCopyFrom; stale?: boolean } };
 
 /** Edit with no held copy, no wait over and no form open yet. */
 const NO_EDIT_COPY = { cached: undefined, waited: false, opened: null };
@@ -200,7 +200,7 @@ export function resolvePlateStart(input: {
   if (input.mode === "edit") {
     const copy = resolveEditCopy({ offline: input.offline, meal: input.meal, ...(input.edit ?? NO_EDIT_COPY) });
     if (copy.status !== "ready") return { status: copy.status };
-    return { status: "ready", plate: fromMeal(copy.meal), edit: { meal: copy.meal, from: copy.from } };
+    return { status: "ready", plate: fromMeal(copy.meal), edit: { meal: copy.meal, from: copy.from, stale: copy.stale } };
   }
   if (input.mode === "serve") {
     const item = input.containers.find((candidate) => candidate.id === input.storageId);
@@ -282,9 +282,9 @@ export function PlateScreen() {
   const [reloads, setReloads] = useState(0);
 
   const mealQuery = useMeal(editId ?? undefined);
-  const { cached: cachedMeal, waited } = useCachedMeal(editId ?? undefined);
+  const { cached: cachedMeal, waited } = useCachedMeal(editId ?? undefined, offline);
   // Ledger 1159b: the Edit form on screen, which copy it was built from and
-  // whether the parent has touched it (a late fresh copy never replaces edits).
+  // whether the parent has changed it (a late fresh copy never replaces edits).
   const editOpened = useRef<(EditOpened & { id: string }) | null>(null);
   const active = useStorageItems("active");
   const history = useStorageItems("history");
@@ -323,7 +323,7 @@ export function PlateScreen() {
   if (start.status === "ready") opensOnce.current = true;
   if (start.status === "ready" && start.edit && editId) {
     const shown = editOpened.current;
-    if (shown?.id !== editId || shown.from !== start.edit.from) editOpened.current = { id: editId, ...start.edit, edited: false };
+    if (shown?.id !== editId || shown.from !== start.edit.from) editOpened.current = { id: editId, from: start.edit.from, meal: start.edit.meal, edited: false };
   }
 
   return (
@@ -380,9 +380,14 @@ export function PlateScreen() {
           babyId={activeBaby.id}
           initialPlate={start.plate}
           meal={start.edit?.meal}
-          onEdited={() => {
-            if (editOpened.current) editOpened.current.edited = true;
-          }}
+          stale={start.edit?.stale}
+          onEdited={
+            mode === "edit"
+              ? (edited) => {
+                  if (editOpened.current) editOpened.current.edited = edited;
+                }
+              : undefined
+          }
           plan={
             planDate
               ? {
@@ -401,11 +406,14 @@ export function PlateScreen() {
           onSaveCopy={mode === "plan" && planDate ? (slotId) => backTo(planCopyHref(planDate, localToday, slotId)) : undefined}
           reloaded={reloads > 0}
           onMealChanged={() => {
-            void mealQuery.refetch().then(() => {
-              // The plate starts over from the meal as it is now.
+            // The plate starts over from the meal as it is now: already in
+            // hand when the plate was a stale held copy (ledger 1159b).
+            const reload = () => {
               editOpened.current = null;
               setReloads((count) => count + 1);
-            });
+            };
+            if (start.edit?.stale) reload();
+            else void mealQuery.refetch().then(reload);
           }}
           onPlanGone={(mealId) => (mealId ? navigate(mealEditHref(mealId), { replace: true }) : setPlanGone(true))}
           // Ledger 944: `add=1` (a served meal's Add more) opens Add more on
@@ -428,9 +436,13 @@ export interface PlateFormProps {
   /** Edit: the meal the plate was built from (this visit's GET, or the
    * copy the device held while that GET stalled, ledger 1159b). */
   meal?: MealItem;
-  /** Edit: the parent touched the form (a click or an input in it), so a
-   * fresher copy arriving now must not replace it (ledger 1159b). */
-  onEdited?: () => void;
+  /** Edit (ledger 1159b): `meal` is a held copy a newer one has passed, so
+   * Save reloads the meal (`onMealChanged`) rather than undo that change. */
+  stale?: boolean;
+  /** Edit (ledger 1159b), told on every render: whether the parent has
+   * changed the meal or has one of the form's sheets open, so a fresher copy
+   * arriving now must not replace the form. */
+  onEdited?: (edited: boolean) => void;
   /** Storage's latest copies (active and history), for each container's
    * line, its stepper's limit and its run-out flag. */
   containers: readonly StorageItem[];
@@ -481,6 +493,7 @@ export function PlateForm({
   plan,
   onPlanGone,
   openAddMore = false,
+  stale = false,
   onEdited,
 }: PlateFormProps) {
   const [entries, setEntries] = useState<PlateEntry[]>(initialPlate);
@@ -498,6 +511,11 @@ export function PlateForm({
   // Plan a meal's Name and Time (CD-Plan-Meal).
   const [planName, setPlanName] = useState(() => plan?.name ?? "");
   const [planTime, setPlanTime] = useState<string | null>(() => plan?.time ?? null);
+  // Ledger 1159b: a look (a tab, a sheet opened and closed) is not a change;
+  // what the save would send is.
+  const editInput = onEdited ? JSON.stringify(toMealInput(plate, { servedAt, reactionNote, notes })) : "";
+  const [openedInput] = useState(editInput);
+  onEdited?.(editInput !== openedInput || addingMore || restocking !== null);
 
   // Log meal's "Save leftovers to storage" (items 152-153, 348).
   const [leftoversOpen, setLeftoversOpen] = useState(false);
@@ -567,6 +585,10 @@ export function PlateForm({
       return;
     }
     if (postSave === "noop" || mutation.isPending || offline || blocked) return;
+    if (stale) {
+      onMealChanged();
+      return;
+    }
     if (!attemptSubmit()) return;
     // A leave-out the recipe lost on another device: drop it, and the
     // recipe refetches (the mutation hooks), so the next save goes through.
@@ -664,8 +686,7 @@ export function PlateForm({
   return (
     <>
       {/* `noValidate`: the plate answers its own required field inline (item 236). */}
-      {/* Ledger 1159b: any tap or typing in the form counts as touching it. */}
-      <form onSubmit={handleSubmit} onClickCapture={onEdited} onInputCapture={onEdited} noValidate className="flex flex-col gap-4">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         {/* CD-Serve-Ran-Out: why the save waits. The row says what to do. */}
         {blocked && (
           <p

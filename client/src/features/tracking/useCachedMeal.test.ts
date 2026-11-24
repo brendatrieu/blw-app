@@ -60,16 +60,16 @@ describe("cachedMeal", () => {
 });
 
 describe("useCachedMeal", () => {
-  const call = (id: string | undefined) => {
+  const call = (id: string | undefined, offline = false) => {
     h.s = 0;
-    return useCachedMeal(id);
+    return useCachedMeal(id, offline);
   };
 
   it("says waited only once EDIT_FRESH_WAIT_MS has passed for this meal", () => {
     client.setQueryData([...trackingKeys.meals("b1"), { limit: 100 }], { items: [meal("m1", "home row")] });
     expect(call("m1")).toEqual({ cached: meal("m1", "home row"), waited: false });
     const effect = h.effects.at(-1)!;
-    expect(effect.deps).toEqual(["m1"]);
+    expect(effect.deps).toEqual(["m1", false]);
     effect.run();
     vi.advanceTimersByTime(EDIT_FRESH_WAIT_MS - 1);
     expect(call("m1").waited).toBe(false);
@@ -84,6 +84,25 @@ describe("useCachedMeal", () => {
     const cleanup = h.effects.at(-1)!.run() as () => void;
     cleanup();
     vi.advanceTimersByTime(EDIT_FRESH_WAIT_MS * 2);
+    expect(call("m1").waited).toBe(false);
+  });
+
+  it("time offline is no wait: none runs offline, and going offline starts the wait over", () => {
+    expect(call("m1", true).waited).toBe(false);
+    expect(h.effects.at(-1)!.run()).toBeUndefined();
+    vi.advanceTimersByTime(EDIT_FRESH_WAIT_MS * 2);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(call("m1", true).waited).toBe(false);
+    // Back online: a full wait from now.
+    call("m1");
+    const online = h.effects.at(-1)!.run() as () => void;
+    vi.advanceTimersByTime(EDIT_FRESH_WAIT_MS - 1);
+    expect(call("m1").waited).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(call("m1").waited).toBe(true);
+    // Offline again after the wait: not waited (even before the effect re-runs), and the wait is dropped.
+    expect(call("m1", true).waited).toBe(false);
+    online();
     expect(call("m1").waited).toBe(false);
   });
 

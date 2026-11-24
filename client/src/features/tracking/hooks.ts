@@ -123,16 +123,20 @@ export function cachedMeal(queryClient: QueryClient, id: string): MealItem | und
 }
 
 /** Edit meal's held copy (`cachedMeal`) and whether its GET has had
- * `EDIT_FRESH_WAIT_MS` since the page opened this meal (ledger 1159b). */
-export function useCachedMeal(id: string | undefined): { cached: MealItem | undefined; waited: boolean } {
+ * `EDIT_FRESH_WAIT_MS` online since the page opened this meal (ledger 1159b):
+ * time offline is no wait, so the wait starts over on reconnect. */
+export function useCachedMeal(id: string | undefined, offline = false): { cached: MealItem | undefined; waited: boolean } {
   const queryClient = useQueryClient();
   const [waitedFor, setWaitedFor] = useState<string | null>(null);
   useEffect(() => {
-    if (!id) return;
+    if (!id || offline) return;
     const timer = setTimeout(() => setWaitedFor(id), EDIT_FRESH_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [id]);
-  return { cached: id ? cachedMeal(queryClient, id) : undefined, waited: id !== undefined && waitedFor === id };
+    return () => {
+      clearTimeout(timer);
+      setWaitedFor(null);
+    };
+  }, [id, offline]);
+  return { cached: id ? cachedMeal(queryClient, id) : undefined, waited: !offline && id !== undefined && waitedFor === id };
 }
 
 /** One allergen's full story — progress row, the foods carrying it, and this

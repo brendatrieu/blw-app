@@ -124,7 +124,7 @@ import { AddStorageItemForm } from "../storage/components/AddStorageItemForm.js"
 import { LeftoversFields } from "../storage/components/LeftoversFields.js";
 import { PlateItemRow } from "./PlateItemRow.js";
 import { PlateForm, PlateScreen, planServeStart, type PlateMode } from "./PlateScreen.js";
-import { containerEntry, fromMeal, fromPlanned, type PlateAction, type PlateEntry } from "./plate.js";
+import { containerEntry, entryKey, fromMeal, fromPlanned, type PlateAction, type PlateEntry } from "./plate.js";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const EGG = { id: id(3), slug: "egg", name: "Egg", category: "protein" as const, emoji: null };
@@ -301,16 +301,50 @@ describe("Edit opened from a served meal's Add more (ledger 944)", () => {
   });
 });
 
-describe("Edit tells the page it was touched (ledger 1159b)", () => {
-  it("any tap or typing in the form (captured, so a row's own handler cannot hide it) calls onEdited", () => {
-    let touched = 0;
-    const onEdited = () => touched++;
-    const form = one(render("edit", fromMeal(MEAL), { meal: MEAL, onEdited }), byType("form"));
-    (form.props.onClickCapture as () => void)();
-    (form.props.onInputCapture as () => void)();
-    expect(touched).toBe(2);
-    expect(form.props.onClick).toBeUndefined();
-    expect(form.props.onInput).toBeUndefined();
+describe("Edit tells the page whether the meal was changed (ledger 1159b)", () => {
+  it("a look is not a change; what the save would send is, and an open Add more holds the form", () => {
+    const told: boolean[] = [];
+    const onEdited = (edited: boolean) => told.push(edited);
+    const tree = render("edit", fromMeal(MEAL), { meal: MEAL, onEdited });
+    expect(told.at(-1)).toBe(false);
+    // No tap capture: a tab, a sheet or a blank area is not a change.
+    const form = one(tree, byType("form"));
+    expect(form.props.onClickCapture).toBeUndefined();
+    expect(form.props.onInputCapture).toBeUndefined();
+    const notes = () => one(again(), (element) => element.type === Textarea && element.props.id === "plate-notes");
+    (notes().props.onChange as (event: { target: { value: string } }) => void)({ target: { value: "Loved the pasta!" } });
+    again();
+    expect(told.at(-1)).toBe(true);
+    // Back to what it opened with: no change.
+    (notes().props.onChange as (event: { target: { value: string } }) => void)({ target: { value: "Loved the pasta" } });
+    again();
+    expect(told.at(-1)).toBe(false);
+    // A star is a change.
+    dispatch({ type: "rate", key: entryKey(fromMeal(MEAL)[0]!), rating: 3 });
+    again();
+    expect(told.at(-1)).toBe(true);
+    // Add more open (picks not yet on the plate) holds the form; closed again, it does not.
+    render("edit", fromMeal(MEAL), { meal: MEAL, onEdited });
+    (one(again(), (element) => element.props?.id === "plate-add-more").props.onClick as () => void)();
+    again();
+    expect(told.at(-1)).toBe(true);
+    (one(again(), byType(AddMoreSheet)).props.onClose as () => void)();
+    again();
+    expect(told.at(-1)).toBe(false);
+    // So does Add to storage (CD-Ran-Out-Add), open from a row.
+    (rows(again())[1]!.props.onAddToStorage as (entry: unknown) => void)(fromMeal(MEAL)[1]);
+    again();
+    expect(told.at(-1)).toBe(true);
+  });
+
+  it("a stale copy's Save reloads the meal and sends nothing", () => {
+    render("edit", fromMeal(MEAL), { meal: MEAL, stale: true });
+    submit();
+    expect(mealChanged).toEqual(["edit"]);
+    expect(h.updates).toEqual([]);
+    render("edit", fromMeal(MEAL), { meal: MEAL });
+    submit();
+    expect(h.updates).toHaveLength(1);
   });
 });
 
