@@ -100,6 +100,7 @@ describe("meal version and If-Match (ledger 1160d)", () => {
   const call = (method: "GET" | "POST" | "PATCH" | "DELETE", url: string, payload?: unknown, headers: Record<string, string> = {}) =>
     app.inject({ method, url, headers: { cookie: parent.cookie, ...headers }, ...(payload === undefined ? {} : { payload: payload as object }) });
   const ifMatch = (version: number) => ({ "if-match": mealIfMatch(version) });
+  const firstItemId = (meal: MealItem) => (meal.items![0] as { id: string }).id;
   const logMeal = async (foodIds: string[], extra: Record<string, unknown> = {}): Promise<MealItem> => {
     const res = await call("POST", `/api/babies/${babyId}/meals`, { items: foodIds.map((foodId) => ({ kind: "food", foodId })), ...extra });
     expect(res.statusCode, res.body).toBe(201);
@@ -153,12 +154,19 @@ describe("meal version and If-Match (ledger 1160d)", () => {
     // This device saves from the copy it opened before that.
     const res = await call("PATCH", `/api/meals/${meal.id}`, editBody(meal, { reactionNote: null, notes: "second visit" }), ifMatch(1));
     expect(res.statusCode).toBe(409);
-    expect(res.json()).toEqual({ error: "meal_changed", message: "This meal was changed somewhere else. Reload it and try again." });
+    // The meal as it is now rides on the refusal, byte for byte the GET's, so Edit reloads with no GET.
+    expect(res.json()).toEqual({ error: "meal_changed", message: "This meal was changed somewhere else. Reload it and try again.", meal: after });
+    expect(JSON.stringify(res.json().meal)).toBe(JSON.stringify(after));
     expect(await getMeal(meal.id)).toEqual(after);
     // A star tap's itemRatings with an old version is refused the same way.
-    const star = await call("PATCH", `/api/meals/${meal.id}`, { itemRatings: { [after.items![0]!.id]: 5 } }, ifMatch(1));
+    const star = await call("PATCH", `/api/meals/${meal.id}`, { itemRatings: { [firstItemId(after)]: 5 } }, ifMatch(1));
     expect(star.statusCode).toBe(409);
+    expect(star.json().meal).toEqual(after);
     expect(await getMeal(meal.id)).toEqual(after);
+    // So does the item-id refusal (a kept item another write replaced).
+    const gone = await call("PATCH", `/api/meals/${meal.id}`, { itemRatings: { "00000000-0000-4000-8000-000000000999": 2 } });
+    expect(gone.statusCode).toBe(409);
+    expect(gone.json()).toMatchObject({ error: "meal_changed", meal: after });
   });
 
   it("no header behaves as before (the edit lands) and still bumps; `*` is no check", async () => {
@@ -204,7 +212,7 @@ describe("meal version and If-Match (ledger 1160d)", () => {
     const meal = await logMeal([ids.banana!]);
     const edits: [string, unknown][] = [
       ["plate items", { items: [...plateInputFromItems(meal.items!), { kind: "food", foodId: ids.mango }] }],
-      ["plate star (itemRatings)", { itemRatings: { [meal.items![0]!.id]: 4 } }],
+      ["plate star (itemRatings)", { itemRatings: { [firstItemId(meal)]: 4 } }],
       ["servedAt", { servedAt: "2026-11-20T08:00:00.000Z" }],
       ["reactionNote", { reactionNote: "rash" }],
       ["notes", { notes: "ate it all" }],

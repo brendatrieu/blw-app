@@ -1,4 +1,4 @@
-// Ledger 1159b: Edit meal on a stalled connection. PlateScreen is called as a
+// Ledger 1159b, 1160d: Edit meal on a stalled connection. PlateScreen is called as a
 // plain function with React's useState/useRef as a store (the CLAUDE.md
 // hooks-mock idiom); the meal's GET and the device's held copy are stubs the
 // tests move, so one "visit" spans several renders.
@@ -96,9 +96,9 @@ const base: MealItem = {
   foods: [],
 };
 /** What Home's Food log list held when Edit opened. */
-const HELD: MealItem = { ...base, notes: "Saved copy", items: [food(1, "Banana"), food(2, "Pear")] };
+const HELD: MealItem = { ...base, notes: "Saved copy", items: [food(1, "Banana"), food(2, "Pear")], version: 1 };
 /** What the GET answers: the meal as edited elsewhere since. */
-const FRESH: MealItem = { ...base, notes: "Fresh copy", items: [food(1, "Banana"), food(2, "Pear"), food(3, "Mango")] };
+const FRESH: MealItem = { ...base, notes: "Fresh copy", items: [food(1, "Banana"), food(2, "Pear"), food(3, "Mango")], version: 2 };
 
 interface El {
   type: unknown;
@@ -162,17 +162,16 @@ describe("Edit meal on a stalled GET (ledger 1159b)", () => {
     expect(form(render())!.key).toBe(fresh.key);
   });
 
-  it("once the parent has changed the held copy, the fresh copy never replaces it; Save then reloads", () => {
+  it("once the parent has changed the held copy, the fresh copy never replaces it; its Save names the held version", () => {
     h.copy = { cached: HELD, waited: true };
     const held = form(render())!;
-    expect(held.props.stale).toBeUndefined();
     (held.props.onEdited as (edited: boolean) => void)(true);
     h.meal = { ...answered };
     const after = form(render())!;
     expect(after.key).toBe(held.key);
+    // The form saves with HELD's version 1, which the server refuses now
+    // (Mango and the notes made it 2): the 409 reload, nothing undone.
     expect(after.props.meal).toBe(HELD);
-    // Its Save would quietly undo the change made elsewhere (Mango, the notes).
-    expect(after.props.stale).toBe(true);
     // Even if the held copy itself goes from the cache meanwhile.
     h.copy = { cached: undefined, waited: true };
     expect(form(render())!.key).toBe(held.key);
@@ -196,21 +195,16 @@ describe("Edit meal on a stalled GET (ledger 1159b)", () => {
     const after = form(render())!;
     expect(after.key).toBe(fresh.key);
     expect(after.props.meal).toBe(FRESH);
-    expect(after.props.stale).toBeUndefined();
   });
 
-  it("a stale held copy's Save reloads from the fresh copy already in hand (no second GET)", () => {
-    h.copy = { cached: HELD, waited: true };
-    const held = form(render())!;
-    (held.props.onEdited as (edited: boolean) => void)(true);
+  it("1160d: a held copy without the server's version never opens: the page waits for its GET as before 1159b", () => {
+    const { version: _version, ...unversioned } = HELD;
+    h.copy = { cached: unversioned, waited: true };
+    const waiting = render();
+    expect(form(waiting)).toBeUndefined();
+    expect(has(waiting, Skeleton)).toBe(true);
     h.meal = { ...answered };
-    (form(render())!.props.onMealChanged as () => void)();
-    const reloaded = form(render())!;
-    expect(h.refetches).toBe(0);
-    expect(reloaded.props.reloaded).toBe(true);
-    expect(reloaded.props.meal).toBe(FRESH);
-    expect(reloaded.props.stale).toBeUndefined();
-    expect(reloaded.key).not.toBe(held.key);
+    expect(form(render())!.props.meal).toBe(FRESH);
   });
 
   it("the wait is told whether the device is offline (time offline is no wait)", () => {
@@ -239,7 +233,7 @@ describe("Edit meal on a stalled GET (ledger 1159b)", () => {
     expect(form(render())!.props.meal).toBe(FRESH);
   });
 
-  it("a 409 reload starts over from the refetched meal, even on a touched held copy", async () => {
+  it("a 409 reload starts over from the refetched meal, even on a touched held copy (an older server's refusal)", async () => {
     h.copy = { cached: HELD, waited: true };
     const held = form(render())!;
     (held.props.onEdited as (edited: boolean) => void)(true);
@@ -248,6 +242,22 @@ describe("Edit meal on a stalled GET (ledger 1159b)", () => {
     await vi.waitFor(() => expect(form(render())!.props.reloaded).toBe(true));
     const reloaded = form(render())!;
     expect(h.refetches).toBe(1);
+    expect(reloaded.props.meal).toBe(FRESH);
+    expect(reloaded.key).not.toBe(held.key);
+  });
+
+  // Ledger 1160d: the refusal carries the meal as it is now and useUpdateMeal
+  // put it in the meal's cache, so the plate restarts from it with no GET,
+  // even while this visit's own GET is still stalled.
+  it("a 409 that carries the meal reloads from it at once: no refetch", () => {
+    h.copy = { cached: HELD, waited: true };
+    const held = form(render())!;
+    (held.props.onEdited as (edited: boolean) => void)(true);
+    h.meal = { ...answered }; // what useUpdateMeal's setQueryData leaves in the meal's query
+    (held.props.onMealChanged as (now: MealItem) => void)(FRESH);
+    const reloaded = form(render())!;
+    expect(h.refetches).toBe(0);
+    expect(reloaded.props.reloaded).toBe(true);
     expect(reloaded.props.meal).toBe(FRESH);
     expect(reloaded.key).not.toBe(held.key);
   });
@@ -264,31 +274,6 @@ describe("Edit meal on a stalled GET (ledger 1159b)", () => {
     const gone = render();
     expect(has(gone, EmptyState)).toBe(true);
     expect(form(gone)).toBeUndefined();
-  });
-
-  // Ledger 1159g (N1): the held form is told its copy is unconfirmed until
-  // this visit's GET has answered that same meal.
-  it("a held copy is unconfirmed while its GET is out, failed after a failure, confirmed once it matches", () => {
-    h.copy = { cached: HELD, waited: true };
-    const held = form(render())!;
-    expect(held.props.unconfirmed).toBe("pending");
-    (held.props.onEdited as (edited: boolean) => void)(true);
-    h.meal = { ...stalled, isError: true, error: new ApiError(500, "x"), isFetchedAfterMount: true };
-    const failed = form(render())!;
-    expect(failed.key).toBe(held.key);
-    expect(failed.props.unconfirmed).toBe("failed");
-    h.meal = { ...h.meal, isFetching: true } as typeof h.meal;
-    expect(form(render())!.props.unconfirmed).toBe("pending");
-    h.meal = { ...answered, data: { ...HELD } };
-    const matched = form(render())!;
-    expect(matched.key).toBe(held.key);
-    expect(matched.props.unconfirmed).toBeUndefined();
-    expect(matched.props.stale).toBeUndefined();
-  });
-
-  it("a fresh form is never unconfirmed", () => {
-    h.meal = { ...answered };
-    expect(form(render())!.props.unconfirmed).toBeUndefined();
   });
 
   // Ledger 1159g (N2): the server says the meal is gone after the held copy is on screen.
@@ -308,8 +293,12 @@ describe("Edit meal on a stalled GET (ledger 1159b)", () => {
   });
 
   // Ledger 1159g (N3b): add=1 opens Add more on the visit's first plate only.
+  // Every visit starts on the loading render, as the real page does (V-1159g F2).
   it("add=1: Add more opens on the first plate, never again on the fresh copy that replaces it", () => {
     h.search = "&add=1";
+    const loading = render();
+    expect(has(loading, Skeleton)).toBe(true);
+    expect(form(loading)).toBeUndefined();
     h.copy = { cached: HELD, waited: true };
     const held = form(render())!;
     expect(held.props.openAddMore).toBe(true);
@@ -319,9 +308,13 @@ describe("Edit meal on a stalled GET (ledger 1159b)", () => {
     expect(fresh.key).not.toBe(held.key);
     expect(fresh.props.openAddMore).toBe(false);
     expect(form(render())!.props.openAddMore).toBe(false);
-    // A fast fresh copy is the first plate: it opens there.
+    // A fast fresh copy is the first plate: it opens there, after loading too.
     h.states = [];
     h.refs = [];
+    h.meal = { ...stalled };
+    h.copy = { cached: HELD, waited: false };
+    expect(has(render(), Skeleton)).toBe(true);
+    h.meal = { ...answered };
     expect(form(render())!.props.openAddMore).toBe(true);
   });
 });

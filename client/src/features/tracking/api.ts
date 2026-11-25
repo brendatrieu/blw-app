@@ -11,6 +11,7 @@ import type {
   RatingsResponse,
   UpdatePlateMealInput,
 } from "@blw/shared";
+import { mealIfMatch } from "@blw/shared";
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from "../../lib/api.js";
 
 // lib/api.ts only exposed GET/POST/PATCH/DELETE when this feature was
@@ -80,8 +81,11 @@ export function createMeal(babyId: string, input: CreatePlateMealInput): Promise
   return apiPost<MealItem>(`/api/babies/${babyId}/meals`, input);
 }
 
-export function updateMeal(id: string, input: UpdatePlateMealInput): Promise<MealItem> {
-  return apiPatch<MealItem>(`/api/meals/${id}`, input);
+/** `version` (ledger 1160d): the meal version the edit was made from, sent
+ * as `If-Match`, so the server refuses it (409 `meal_changed`) once another
+ * write has passed it. Without one (a star tap) the edit always lands. */
+export function updateMeal(id: string, input: UpdatePlateMealInput, version?: number): Promise<MealItem> {
+  return apiPatch<MealItem>(`/api/meals/${id}`, input, version === undefined ? undefined : { "If-Match": mealIfMatch(version) });
 }
 
 export function deleteMeal(id: string): Promise<void> {

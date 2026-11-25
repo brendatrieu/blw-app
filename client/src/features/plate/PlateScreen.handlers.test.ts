@@ -218,7 +218,10 @@ function render(mode: PlateMode = "log", initialPlate: PlateEntry[] = [], extra:
     initialPlate,
     containers: [],
     onDone: () => doneCalls.push(mode),
-    onMealChanged: () => mealChanged.push(mode),
+    onMealChanged: (now?: MealItem) => {
+      mealChanged.push(mode);
+      mealChangedTo.push(now);
+    },
     reloaded: false,
     ...extra,
   };
@@ -232,6 +235,7 @@ function again(): El {
 }
 const doneCalls: string[] = [];
 const mealChanged: string[] = [];
+const mealChangedTo: (MealItem | undefined)[] = [];
 
 function addMore(change: Partial<{ items: StorageItem[]; foods: unknown[]; recipes: unknown[]; removed: Record<string, string[]> }>) {
   (one(again(), (element) => element.props?.id === "plate-add-more").props.onClick as () => void)();
@@ -268,6 +272,7 @@ beforeEach(() => {
   h.refetches = 0;
   doneCalls.length = 0;
   mealChanged.length = 0;
+  mealChangedTo.length = 0;
 });
 
 describe("Edit opened from a served meal's Add more (ledger 944)", () => {
@@ -342,16 +347,6 @@ describe("Edit tells the page whether the meal was changed (ledger 1159b)", () =
     expect(told.at(-1)).toBe(true);
   });
 
-  it("a stale copy's Save reloads the meal and sends nothing", () => {
-    render("edit", fromMeal(MEAL), { meal: MEAL, stale: true });
-    submit();
-    expect(mealChanged).toEqual(["edit"]);
-    expect(h.updates).toEqual([]);
-    render("edit", fromMeal(MEAL), { meal: MEAL });
-    submit();
-    expect(h.updates).toHaveLength(1);
-  });
-
   // Ledger 1159g (N4): the allergy-relevant Reaction and the When are edits too.
   it("typing a Reaction is a change, and so is a new When", () => {
     const told: boolean[] = [];
@@ -396,37 +391,34 @@ describe("Edit tells the page whether the meal was changed (ledger 1159b)", () =
   });
 });
 
-// Ledger 1159g (N1, refix 1): a held copy's Save hands the copy to the
-// mutation as `held`, which PATCHes only once a GET has matched it
-// (useUpdateMeal.held.test.ts), so a Save waiting there outlives the page.
-describe("Edit's Save on a held copy (ledger 1159g)", () => {
-  type Sent = { id: string; input: { notes: string | null }; held?: { meal: unknown; latest: () => { notes: string | null } } };
+// Ledger 1160d: Edit's Save names the meal version its copy was made from
+// (a held copy or this visit's GET); the server refuses an older one with
+// the 409 `meal_changed`, and the page reloads the meal with the notice.
+describe("Edit's Save names its copy's version (ledger 1160d)", () => {
+  type Sent = { id: string; input: { notes: string | null }; version?: number };
   const sent = () => h.updates.map((call) => call.input as Sent);
+  const V3 = { ...MEAL, version: 3 };
 
-  it("Edit saves through the meal's own hook, so its saves go one at a time (V-1159g c2 F2)", () => {
-    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "pending" });
+  it("Edit saves through the meal's own hook, so its saves go one at a time, in tap order (V-1159g c2 F2)", () => {
+    render("edit", fromMeal(V3), { meal: V3 });
     expect(h.updateHooks.at(-1)).toEqual(["baby-1", MEAL.id]);
   });
 
-  it("an unconfirmed copy (its GET out, or failed) goes as `held`; a matched or fresh one goes plain", () => {
-    for (const unconfirmed of ["pending", "failed"]) {
-      h.updates.length = 0;
-      render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed });
-      submit();
-      expect(sent()).toHaveLength(1);
-      expect(sent()[0]!.id).toBe(MEAL.id);
-      expect(sent()[0]!.held!.meal).toBe(MEAL);
-    }
+  it("sends the version of the copy the form was built from, and the form as it is; a copy without one sends none", () => {
+    render("edit", fromMeal(V3), { meal: V3 });
+    (findAll(again(), byType(Textarea))[1]!.props.onChange as (event: unknown) => void)({ target: { value: "typed" } });
+    submit();
+    expect(sent()).toEqual([expect.objectContaining({ id: MEAL.id, version: 3, input: expect.objectContaining({ notes: "typed" }) })]);
     h.updates.length = 0;
     render("edit", fromMeal(MEAL), { meal: MEAL });
     submit();
     expect(sent()).toHaveLength(1);
-    expect(sent()[0]!.held).toBeUndefined();
+    expect(sent()[0]!.version).toBeUndefined();
   });
 
   it("while it is out: Saving…, the form held (a fresher copy never replaces it), and Enter sends nothing more", () => {
     const told: boolean[] = [];
-    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "pending", onEdited: (edited: boolean) => told.push(edited) });
+    render("edit", fromMeal(V3), { meal: V3, onEdited: (edited: boolean) => told.push(edited) });
     expect(told.at(-1)).toBe(false);
     submit();
     h.mutation.isPending = true;
@@ -438,41 +430,36 @@ describe("Edit's Save on a held copy (ledger 1159g)", () => {
     expect(sent()).toHaveLength(1);
   });
 
-  it("what goes is the form as it is when the GET has matched: a note typed while it waited goes too", () => {
-    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "pending" });
-    const notes = () => findAll(again(), byType(Textarea))[1]!;
-    (notes().props.onChange as (event: unknown) => void)({ target: { value: "first" } });
+  it("refused as meal_changed: the page reloads from the meal the refusal carries, with no message here", () => {
+    render("edit", fromMeal(V3), { meal: V3 });
     submit();
-    h.mutation.isPending = true;
-    (notes().props.onChange as (event: unknown) => void)({ target: { value: "first + second" } });
-    again();
-    expect(sent()[0]!.input.notes).toBe("first");
-    expect(sent()[0]!.held!.latest().notes).toBe("first + second");
-  });
-
-  it("the GET found it changed (the 409 meal_changed): the page reloads the meal, with no message here", () => {
-    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "pending" });
-    submit();
-    const changed = new ApiError(409, "x", { error: "meal_changed" });
+    const now: MealItem = { id: MEAL.id, babyId: id(91), servedAt: MEAL.servedAt, reactionNote: null, notes: "Fresh copy", recipeId: null, recipeTitle: null, foods: [], items: [], version: 4 };
+    const changed = new ApiError(409, "x", { error: "meal_changed", message: "x", meal: now });
     h.updates[0]!.options.onError!(changed);
     expect(mealChanged).toEqual(["edit"]);
+    expect(mealChangedTo).toEqual([now]);
     h.mutation.isError = true;
     h.mutation.error = changed;
     expect(text(again())).not.toContain("Couldn't save that — try again.");
+    // An older server's refusal carries none: the page fetches the meal.
+    h.updates[0]!.options.onError!(new ApiError(409, "x", { error: "meal_changed" }));
+    expect(mealChangedTo).toEqual([now, undefined]);
   });
 
-  it("the GET failed: 'Couldn't save that — try again.', and the next Save goes again", () => {
-    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "failed" });
+  it("any other failure: 'Couldn't save that — try again.', and the next Save goes again from the same version", () => {
+    render("edit", fromMeal(V3), { meal: V3 });
     submit();
+    h.updates[0]!.options.onError!(new ApiError(500, "x"));
     h.mutation.isError = true;
     h.mutation.error = new ApiError(500, "x");
+    expect(mealChanged).toEqual([]);
     expect(text(again())).toContain("Couldn't save that — try again.");
     submit();
-    expect(sent()).toHaveLength(2);
+    expect(sent().map((call) => call.version)).toEqual([3, 3]);
   });
 
   it("offline, Save waits as ever (766): nothing sent", () => {
-    render("edit", fromMeal(MEAL), { meal: MEAL, unconfirmed: "pending" });
+    render("edit", fromMeal(V3), { meal: V3 });
     h.network.offline = true;
     expect(saveButton(again()).props.disabled).toBe(true);
     submit();

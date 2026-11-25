@@ -6,6 +6,7 @@ import {
   allergenReactionPauses,
   deriveAllergenStatus,
   markAllergenEstablishedInputSchema,
+  mealChangedCopy,
   mealIfMatch,
   mealItemSchema,
   parseMealIfMatch,
@@ -31,6 +32,20 @@ describe("mealIfMatch / parseMealIfMatch", () => {
       expect(parseMealIfMatch(bad), bad).toBeNull();
     }
     expect(parseMealIfMatch(['"1"', '"2"'])).toBeNull();
+  });
+});
+
+describe("mealChangedCopy", () => {
+  const meal = { id: "00000000-0000-4000-8000-000000000001", babyId: "00000000-0000-4000-8000-000000000002", servedAt: "2026-11-24T10:00:00.000Z", reactionNote: null, notes: null, recipeId: null, recipeTitle: null, foods: [], version: 2 };
+  it("hands on the meal a meal_changed refusal carries, as sent", () => {
+    const body = { error: "meal_changed", message: "x", meal };
+    expect(mealChangedCopy(body)).toBe(meal);
+  });
+  it("is undefined for an older server's refusal, another error, or a malformed meal", () => {
+    expect(mealChangedCopy({ error: "meal_changed", message: "x" })).toBeUndefined();
+    expect(mealChangedCopy({ error: "conflict", meal })).toBeUndefined();
+    expect(mealChangedCopy({ error: "meal_changed", meal: { id: "nope" } })).toBeUndefined();
+    expect(mealChangedCopy(undefined)).toBeUndefined();
   });
 });
 

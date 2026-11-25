@@ -362,6 +362,17 @@ export type MealItem = z.infer<typeof mealItemSchema>;
  */
 export const mealIfMatch = (version: number): string => `"${version}"`;
 
+/** Ledger 1160d: a PATCH's 409 `meal_changed` carries the meal as it is now,
+ * so Edit reloads from that answer instead of a GET (on a stalled connection
+ * the GET may be the very request that is not answering). An older server's
+ * refusal has none: `undefined`, and the page fetches the meal. */
+export const mealChangedBodySchema = z.object({ error: z.literal("meal_changed"), meal: mealItemSchema.optional() });
+export function mealChangedCopy(body: unknown): MealItem | undefined {
+  // Validated, but handed on as the server sent it (key order included), so
+  // it compares as JSON exactly like the same meal from a GET.
+  return mealChangedBodySchema.safeParse(body).success ? (body as { meal?: MealItem }).meal : undefined;
+}
+
 /** The version an `If-Match` header names: `undefined` for no header (or
  * `*`, any version), `null` for one that is not a single strong `"<n>"`. */
 export function parseMealIfMatch(header: string | string[] | undefined): number | undefined | null {

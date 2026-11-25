@@ -378,13 +378,7 @@ export interface EditOpened {
   edited: boolean;
 }
 
-/** Ledger 1159g: a held copy this visit's GET has not matched yet, because
- * that GET is still out (`pending`, a retry included) or has failed. */
-export type EditUnconfirmed = "pending" | "failed";
-
-export type EditCopy =
-  | { status: "ready"; meal: MealItem; from: EditCopyFrom; stale?: boolean; unconfirmed?: EditUnconfirmed }
-  | { status: "loading" | "offline" | "missing" };
+export type EditCopy = { status: "ready"; meal: MealItem; from: EditCopyFrom } | { status: "loading" | "offline" | "missing" };
 
 /** The server's answer that a meal is gone (ledger 1159g). Anything else (a
  * 429, a 5xx, the network) is no proof of that. */
@@ -392,32 +386,29 @@ export const isMealGone = (error: unknown): boolean =>
   error instanceof ApiError && (error.status === 404 || error.status === 410);
 
 /**
- * Which copy of the meal Edit meal builds its form from (ledger 1152a, 1159b, 1159g).
+ * Which copy of the meal Edit meal builds its form from (ledger 1152a, 1159b, 1159g, 1160d).
  *
  * - This visit's own GET wins whenever it has answered first (1152a: never
  *   a copy another page cached, which may predate an edit made elsewhere).
  * - Online, once that GET has had `EDIT_FRESH_WAIT_MS`, or failed, the copy
  *   the device holds opens instead (a stalled connection never leaves the
- *   page blank). A 404 or 410 is the server's answer that the meal is gone,
- *   so it is `missing` whatever the device holds or has on screen.
+ *   page blank), if it carries the server's meal `version` (an older
+ *   server's copy does not: then the page waits, as before 1159b). A 404 or
+ *   410 is the server's answer that the meal is gone, so it is `missing`
+ *   whatever the device holds or has on screen.
  * - A form built from that held copy is replaced by a fresh one that differs
  *   when it lands, unless the parent has changed the form (or has one of its
- *   sheets or pickers open, or a Save waiting). Then their edits stay and the
- *   copy is `stale`: its Save reloads the meal with the "changed somewhere
- *   else" notice, as the server's 409 does (a save on it would quietly undo
- *   an item added or a field changed elsewhere, which the server cannot tell
- *   from an edit).
- * - Until the GET has answered with that same meal, the held copy is
- *   `unconfirmed`, and its Save PATCHes only once a GET has matched it
- *   (`useUpdateMeal`'s `held`, which outlives the page).
+ *   sheets or pickers open, or a Save out). Then their edits stay, and their
+ *   Save names the held copy's version: the server refuses it with the 409
+ *   `meal_changed` if anything changed since, and the page reloads the meal
+ *   with the notice, so nothing made elsewhere is quietly undone.
  * - Offline, a meal in hand still opens (Save waits, ledger 766).
  * - No copy at all: loading, then `missing` on a failure.
  */
 export function resolveEditCopy(input: {
   offline: boolean;
-  /** GET /api/meals/:id. `isFetchedAfterMount`: this visit's own answer;
-   * `isFetching`: a request (or retry) is out now. */
-  meal: { isError: boolean; error?: unknown; data: MealItem | undefined; isFetchedAfterMount: boolean; isFetching?: boolean };
+  /** GET /api/meals/:id. `isFetchedAfterMount`: this visit's own answer. */
+  meal: { isError: boolean; error?: unknown; data: MealItem | undefined; isFetchedAfterMount: boolean };
   /** The copy this device already holds (the meal's own cache entry or a
    * Food log list row), if any. */
   cached: MealItem | undefined;
@@ -429,21 +420,14 @@ export function resolveEditCopy(input: {
   const { meal, opened } = input;
   const fresh = meal.data && meal.isFetchedAfterMount && !meal.isError ? meal.data : undefined;
   if (meal.isError && isMealGone(meal.error)) return { status: "missing" };
-  const held = (copy: MealItem): EditCopy => ({
-    status: "ready",
-    meal: copy,
-    from: "cached",
-    unconfirmed: meal.isError && !meal.isFetching ? "failed" : "pending",
-  });
+  const held = (copy: MealItem): EditCopy => ({ status: "ready", meal: copy, from: "cached" });
   if (opened) {
-    if (opened.from === "fresh") return { status: "ready", meal: opened.meal, from: "fresh" };
-    if (!fresh) return held(opened.meal);
-    if (JSON.stringify(fresh) === JSON.stringify(opened.meal)) return { status: "ready", meal: opened.meal, from: "cached" };
-    return opened.edited ? { status: "ready", meal: opened.meal, from: "cached", stale: true } : { status: "ready", meal: fresh, from: "fresh" };
+    if (opened.from === "fresh" || !fresh || opened.edited) return { status: "ready", meal: opened.meal, from: opened.from };
+    return JSON.stringify(fresh) === JSON.stringify(opened.meal) ? held(opened.meal) : { status: "ready", meal: fresh, from: "fresh" };
   }
   if (fresh) return { status: "ready", meal: fresh, from: "fresh" };
   if (input.offline) return meal.data ? held(meal.data) : { status: "offline" };
-  if (input.cached && (input.waited || meal.isError)) return held(input.cached);
+  if (input.cached?.version !== undefined && (input.waited || meal.isError)) return held(input.cached);
   return meal.isError ? { status: "missing" } : { status: "loading" };
 }
 

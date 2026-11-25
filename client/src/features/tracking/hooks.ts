@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { QueryObserver, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type {
   AllergenProgressResponse,
   CreatePlateMealInput,
@@ -11,6 +11,7 @@ import type {
   StorageItem,
   UpdatePlateMealInput,
 } from "@blw/shared";
+import { mealChangedCopy } from "@blw/shared";
 import {
   createMeal,
   deleteAllergenOverride,
@@ -89,8 +90,9 @@ export function useMeals(babyId: string | undefined, query: MealsQuery = {}) {
  * the page closes (`gcTime: 0`), and never on its own afterwards: the plate
  * is built once from it (`resolvePlateStart` waits for this visit's answer),
  * and a save names its item ids, so it must never be a cached copy another
- * save has replaced (the server's 409 `meal_changed`). The page refetches it
- * on that 409. While it stalls, the page may show the copy the device holds
+ * save has replaced (the server's 409 `meal_changed`). That 409 carries the
+ * meal as it is now (ledger 1160d), which `useUpdateMeal` puts here, and the
+ * page restarts from it; from an older server, the page refetches it. While it stalls, the page may show the copy the device holds
  * (`useCachedMeal`, ledger 1159b) until this answer replaces it.
  */
 export function useMeal(id: string | undefined) {
@@ -450,62 +452,32 @@ function invalidatePlateQueries(queryClient: QueryClient): void {
 export function useUpdateMeal(babyId: string | undefined, mealId?: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    // Ledger 1159g: one meal's saves go one at a time, so a Save made while
-    // another waits (left the page, came back, saved again) confirms against
-    // what that one wrote rather than the GET answer both waited on.
+    // Ledger 1159g, 1160d: one meal's saves go one at a time, in tap order.
+    // The server decides whether each may land (`version`, below); this
+    // decides which goes first, so of two Saves made from one copy (left
+    // the page while the first was out, came back, saved again) the earlier
+    // lands and the later, still on screen, gets the 409 and its notice.
     ...(mealId ? { scope: { id: `meal:${mealId}` } } : {}),
-    // Ledger 1159g: `held.meal` is the copy Edit built its form from while
-    // the meal's GET stalled (1159b). It is sent only once that GET (the one
-    // still out, else a new one) has answered with this same meal; a 404 or a
-    // failure lands on the meal's query as the page's own answer. A meal that
-    // changed since is the server's own 409 `meal_changed`, found before
-    // sending. Done here, not in the form, so a Save waiting on that GET
-    // still lands when the parent leaves the page, as any PATCH does: the
-    // GET is watched until it answers, because query-core stops retrying a
-    // GET nothing watches (the page gone) and drops it offline. What goes is
-    // the form as it is then (`held.latest`): an edit made while it waited
-    // goes too.
-    mutationFn: async ({
-      id,
-      input,
-      held,
-    }: {
-      id: string;
-      input: UpdatePlateMealInput;
-      held?: { meal: MealItem; latest: () => UpdatePlateMealInput };
-    }) => {
-      if (!held) return updateMeal(id, input);
-      const queryKey = trackingKeys.meal(id);
-      const queryFn = () => fetchMeal(id);
-      const unwatch = new QueryObserver(queryClient, { queryKey, queryFn, gcTime: 0, enabled: false }).subscribe(() => {});
-      let now: MealItem;
-      try {
-        now = await queryClient.fetchQuery({ queryKey, queryFn, gcTime: 0 });
-      } finally {
-        unwatch();
-      }
-      if (JSON.stringify(now) !== JSON.stringify(held.meal)) {
-        throw new ApiError(409, "This meal was changed somewhere else.", { error: "meal_changed" });
-      }
-      return updateMeal(id, held.latest());
-    },
+    // Ledger 1160d: `version` is the meal version Edit's copy was made from
+    // (this visit's GET, or the copy the device held while it stalled,
+    // 1159b). The server refuses an older one with the 409 `meal_changed`,
+    // so a save never undoes a change made since. Star taps send none.
+    mutationFn: ({ id, input, version }: { id: string; input: UpdatePlateMealInput; version?: number | undefined }) =>
+      updateMeal(id, input, version),
     // An edit is not a new meal, so it never sends `meal_logged` — but it IS
     // a meal mutation that can fail, and the quality panel counts those.
     onError: (error) => {
       track("meal_save_failed", { via: mealViaFromLocation(), kind: failureKind(error), offline: isOffline() });
       refetchChangedRecipe(queryClient, error);
+      // Ledger 1160d: a refusal as `meal_changed` carries the meal as it is
+      // now: the page reloads from it (`changedMealCopy`), and so do the lists.
+      const now = changedMealCopy(error);
+      if (now) putMeal(queryClient, babyId, now);
     },
-    onSuccess: (updated: MealItem) => {
-      // The save's own answer, which can carry new item ids (a heal
-      // regroups an orphan, BUILD-2.0), so nothing edits from an older copy.
-      queryClient.setQueryData(trackingKeys.meal(updated.id), updated);
-      if (!babyId) return;
-      const snapshots = queryClient.getQueriesData<MealsResponse>({ queryKey: trackingKeys.meals(babyId) });
-      for (const [key, data] of snapshots) {
-        if (!data) continue;
-        queryClient.setQueryData(key, { items: data.items.map((item) => (item.id === updated.id ? updated : item)) });
-      }
-    },
+    // The save's own answer, which can carry new item ids (a heal regroups
+    // an orphan, BUILD-2.0) and the new version, so nothing edits from an
+    // older copy.
+    onSuccess: (updated: MealItem) => putMeal(queryClient, babyId, updated),
     onSettled: () => {
       // Ledger 751/760: an edit that takes a container off the meal, or
       // changes its servings, moves servings in storage.
@@ -517,6 +489,21 @@ export function useUpdateMeal(babyId: string | undefined, mealId?: string) {
     },
   });
 }
+
+/** One meal as the server just answered it, into its own cache entry and
+ * every cached list row of it. */
+function putMeal(queryClient: QueryClient, babyId: string | undefined, meal: MealItem): void {
+  queryClient.setQueryData(trackingKeys.meal(meal.id), meal);
+  if (!babyId) return;
+  for (const [key, data] of queryClient.getQueriesData<MealsResponse>({ queryKey: trackingKeys.meals(babyId) })) {
+    if (data) queryClient.setQueryData(key, { items: data.items.map((item) => (item.id === meal.id ? meal : item)) });
+  }
+}
+
+/** Ledger 1160d: the meal as it is now, from a save refused as
+ * `meal_changed` (none from an older server, or any other failure). */
+export const changedMealCopy = (error: unknown): MealItem | undefined =>
+  error instanceof ApiError && error.status === 409 ? mealChangedCopy(error.body) : undefined;
 
 /**
  * Deleting a meal (ledger 760; 785: the only way to reverse a serve). A served

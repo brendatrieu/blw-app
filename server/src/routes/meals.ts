@@ -697,7 +697,17 @@ export function registerMealRoutes(app: FastifyInstance, db: Database): void {
         return locked.id;
       });
     } catch (error) {
-      if (error instanceof PlateAborted) return plateRefused(reply, error);
+      if (error instanceof PlateAborted) {
+        const { outcome } = error;
+        if (outcome.code === 409 && outcome.body.error === "meal_changed") {
+          // Ledger 1160d: the meal as it is now rides on the refusal (the
+          // edit rolled back, so this is what the other write left), and Edit
+          // reloads from it with no GET.
+          const meal = (await loadMeals(db, [params.data.id])).get(params.data.id);
+          return reply.code(409).send({ ...outcome.body, ...(meal ? { meal } : {}) });
+        }
+        return plateRefused(reply, error);
+      }
       if (error instanceof MealEditAborted) {
         const { outcome } = error;
         if (outcome.code === 404) return notFound(reply);
