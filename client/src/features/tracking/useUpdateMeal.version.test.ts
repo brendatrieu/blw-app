@@ -100,6 +100,21 @@ describe("a save refused as meal_changed (ledger 1160d)", () => {
     expect(client.getQueryData(["meals", "baby-1", { limit: 5 }])).toEqual({ items: [NOW] });
   });
 
+  // V-1160d close (mutant M8): a list still loading (or failed) has no data
+  // yet. Reading it would throw, and a landed Save would read as failed.
+  it("a list with no data yet is skipped, and the save's answer and a refusal still reach the others", () => {
+    client.getQueryCache().build(client, { queryKey: ["meals", "baby-1", { limit: 100 }] });
+    client.setQueryData(["meals", "baby-1"], { items: [OLD, OTHER] });
+    const onSuccess = hook(M).onSuccess as (meal: unknown) => void;
+    expect(() => onSuccess(NOW)).not.toThrow();
+    expect(client.getQueryData(["meals", "baby-1"])).toEqual({ items: [NOW, OTHER] });
+    expect(client.getQueryData(["meals", "baby-1", { limit: 100 }])).toBeUndefined();
+    client.setQueryData(["meals", "baby-1"], { items: [OLD, OTHER] });
+    const onError = hook(M).onError as (error: unknown) => void;
+    expect(() => onError(new ApiError(409, "meal_changed", { error: "meal_changed", message: "x", meal: NOW }))).not.toThrow();
+    expect(client.getQueryData(["meals", "baby-1"])).toEqual({ items: [NOW, OTHER] });
+  });
+
   it("an older server's refusal (no meal), or another failure, changes no cache", () => {
     client.setQueryData(["meal", M], OLD);
     const onError = hook(M).onError as (error: unknown) => void;
