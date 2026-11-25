@@ -88,6 +88,18 @@ describe("a save refused as meal_changed (ledger 1160d)", () => {
     expect(client.getQueryData(["meals", "baby-1", { limit: 5 }])).toEqual({ items: [NOW] });
   });
 
+  // V-1160d c3 (mutant C5): without the list rows, a stalled Edit's saved
+  // copy is the pre-save row, and its next Save is a false 409.
+  it("a save's own answer goes into the meal's cache and every list row of it", () => {
+    client.setQueryData(["meal", M], OLD);
+    client.setQueryData(["meals", "baby-1"], { items: [OLD, OTHER] });
+    client.setQueryData(["meals", "baby-1", { limit: 5 }], { items: [OLD] });
+    (hook(M).onSuccess as (meal: unknown) => void)(NOW);
+    expect(client.getQueryData(["meal", M])).toEqual(NOW);
+    expect(client.getQueryData(["meals", "baby-1"])).toEqual({ items: [NOW, OTHER] });
+    expect(client.getQueryData(["meals", "baby-1", { limit: 5 }])).toEqual({ items: [NOW] });
+  });
+
   it("an older server's refusal (no meal), or another failure, changes no cache", () => {
     client.setQueryData(["meal", M], OLD);
     const onError = hook(M).onError as (error: unknown) => void;
