@@ -238,14 +238,26 @@ describe("meal version and If-Match (ledger 1160d)", () => {
     const customId = custom.json().id as string;
     const ate = await logMeal([customId]);
     const other = await logMeal([ids.pear!]);
+    // A meal that only counted the food inside a recipe: no item names it directly.
+    const recipe = await call("POST", "/api/recipes", {
+      title: "Bread mash",
+      minAgeMonths: 6,
+      ingredients: [{ foodId: customId, quantityNote: "1" }, { foodId: ids.pear, quantityNote: "1" }],
+    });
+    expect(recipe.statusCode, recipe.body).toBe(201);
+    const counted = (await call("POST", `/api/babies/${babyId}/meals`, { items: [{ kind: "recipe", recipeId: recipe.json().id }] })).json() as MealItem;
+    expect(counted.items!.some((item) => (item as { foodId?: string }).foodId === customId)).toBe(false);
     const res = await call("POST", `/api/foods/${customId}/replace`, { replacementId: ids.banana });
     expect(res.statusCode, res.body).toBe(200);
     expect((await stored(ate.id)).version).toBe(2);
+    expect((await stored(counted.id)).version).toBe(2);
     expect((await stored(other.id)).version).toBe(1);
     // An Edit copy from before the Replace names the old version: refused.
-    const stale = await call("PATCH", `/api/meals/${ate.id}`, { notes: "x" }, ifMatch(1));
-    expect(stale.statusCode).toBe(409);
-    expect(stale.json().error).toBe("meal_changed");
+    for (const meal of [ate, counted]) {
+      const stale = await call("PATCH", `/api/meals/${meal.id}`, { notes: "x" }, ifMatch(1));
+      expect(stale.statusCode).toBe(409);
+      expect(stale.json().error).toBe("meal_changed");
+    }
   });
 
   it("two PATCHes made from one copy at once: exactly one lands", async () => {

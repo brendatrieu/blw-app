@@ -446,6 +446,13 @@ describe("Edit's Save names its copy's version (ledger 1160d)", () => {
     expect(mealChangedTo).toEqual([now, undefined]);
   });
 
+  it("the plate reloaded after a refusal names the reloaded copy's version, so its Save is checked too (V-1160d c1 VC1)", () => {
+    const V4 = { ...MEAL, version: 4 };
+    render("edit", fromMeal(V4), { meal: V4, reloaded: true });
+    submit();
+    expect(sent()).toEqual([expect.objectContaining({ id: MEAL.id, version: 4 })]);
+  });
+
   it("any other failure: 'Couldn't save that — try again.', and the next Save goes again from the same version", () => {
     render("edit", fromMeal(V3), { meal: V3 });
     submit();
