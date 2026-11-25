@@ -173,8 +173,9 @@ describe("migration 0020 — meal_recipes + meal_storage_items", () => {
     expect(afterFirst).toEqual(backfilled);
     await boot();
 
-    // Nothing 0020 or the heal ran rewrote a meal, a meal food or a container.
-    expect(await untouched(client)).toEqual(before);
+    // Nothing 0020 or the heal ran rewrote a meal, a meal food or a container
+    // (0028, ledger 1160d, only adds each meal's version at 1).
+    expect(await untouched(client)).toEqual({ ...before, meals: before.meals.map((row) => ({ ...row, version: 1 })) });
     // Exactly one row per recipe meal, at position 0, with its rating.
     expect(afterFirst).toEqual([
       { meal_id: meal(2), recipe_id: CATALOG_RECIPE, position: 0, rating: 4 },
