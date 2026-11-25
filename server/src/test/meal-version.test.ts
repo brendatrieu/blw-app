@@ -199,11 +199,15 @@ describe("meal version and If-Match (ledger 1160d)", () => {
     expect((await call("PATCH", `/api/meals/${meal.id}`, { notes: "ok" }, ifMatch(1))).statusCode).toBe(200);
   });
 
-  it("another account's meal is still a 404, whatever the header says", async () => {
-    const meal = await logMeal([ids.banana!]);
+  it("another account's meal is still a 404 with no meal in it, whatever version the header names", async () => {
+    const meal = await logMeal([ids.banana!], { reactionNote: "private note" });
     const other = await signUpUser(app, "Other Parent");
-    const res = await app.inject({ method: "PATCH", url: `/api/meals/${meal.id}`, headers: { cookie: other.cookie, ...ifMatch(1) }, payload: { notes: "x" } });
-    expect(res.statusCode).toBe(404);
+    // A wrong version too: the 409 meal_changed carries the meal, so who owns it is settled first.
+    for (const version of [1, 2, 7]) {
+      const res = await app.inject({ method: "PATCH", url: `/api/meals/${meal.id}`, headers: { cookie: other.cookie, ...ifMatch(version) }, payload: { notes: "x" } });
+      expect(res.statusCode, `If-Match ${version}`).toBe(404);
+      expect(res.body, `If-Match ${version}`).not.toContain("private note");
+    }
     expect((await stored(meal.id)).version).toBe(1);
   });
 
@@ -269,5 +273,28 @@ describe("meal version and If-Match (ledger 1160d)", () => {
     expect([a.statusCode, b.statusCode].sort()).toEqual([200, 409]);
     const winner = a.statusCode === 200 ? { reactionNote: "first visit", notes: null } : { reactionNote: null, notes: "second visit" };
     expect(await stored(meal.id)).toEqual({ version: 2, ...winner });
+  });
+
+  it("an edit landing just before a PATCH's transaction still refuses that PATCH", async () => {
+    // PGlite runs one query at a time, so the test above can never put a write between a PATCH's read and its own
+    // write. This lands the first edit right as the second PATCH opens its transaction: a version read any earlier
+    // and compared in JS would let the second through and silently undo the first on real Postgres.
+    const meal = await logMeal([ids.banana!]);
+    const realTransaction = db.transaction;
+    let competing: (() => Promise<void>) | null = async () => {
+      const first = await call("PATCH", `/api/meals/${meal.id}`, editBody(meal, { reactionNote: "first visit" }), ifMatch(1));
+      expect(first.statusCode, first.body).toBe(200);
+    };
+    (db as { transaction: unknown }).transaction = async (...args: unknown[]) => {
+      // Only the meals route's own transaction, never one opened on the way in (auth).
+      const run = /routes[\\/]meals\.ts/.test(new Error().stack ?? "") ? competing : null;
+      competing = run ? null : competing;
+      if (run) await run();
+      return Reflect.apply(realTransaction, db, args);
+    };
+    const second = await call("PATCH", `/api/meals/${meal.id}`, editBody(meal, { notes: "second visit" }), ifMatch(1));
+    expect(competing, "the first edit ran inside the second PATCH").toBeNull();
+    expect(second.statusCode, second.body).toBe(409);
+    expect(await stored(meal.id)).toEqual({ version: 2, reactionNote: "first visit", notes: null });
   });
 });
