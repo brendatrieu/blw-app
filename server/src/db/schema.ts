@@ -415,6 +415,12 @@ export const meals = pgTable(
     // NULL, and PATCH clears this whenever recipeId becomes null instead.
     recipeRating: smallint("recipe_rating"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Ledger 1160d (0028): bumped by every write that changes the meal (its
+    // columns, items, foods, recipes or ratings), so Edit meal's Save can say
+    // which copy it was made from (`If-Match`) and an older copy gets the 409
+    // `meal_changed` instead of quietly undoing a newer write. Server-owned:
+    // never in a request body, never exported (a write counter, not a fact).
+    version: integer("version").notNull().default(1),
   },
   (t) => [
     index("meals_baby_id_served_at_idx").on(t.babyId, t.servedAt.desc()),

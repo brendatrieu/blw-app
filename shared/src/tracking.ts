@@ -345,8 +345,34 @@ export const mealItemSchema = z.object({
   /** Ledger 901: what was on the plate, in plate order. `foods` stays the
    * foods counted as tried. Optional so a cached older body still parses. */
   items: z.array(plateItemSchema).optional(),
+  /** Ledger 1160d: the server's write counter for this meal (see
+   * `mealIfMatch`). Optional so a cached older body, or an older server's
+   * answer during a rollback, still parses. */
+  version: z.number().int().positive().optional(),
 });
 export type MealItem = z.infer<typeof mealItemSchema>;
+
+/**
+ * Ledger 1160d: Edit meal's Save names the meal version its copy was made
+ * from in an `If-Match` header, as one strong entity tag (`"3"`). The server
+ * compares and bumps it in the write's transaction: another version is the
+ * 409 `meal_changed`, so a PATCH from an older copy never undoes a newer
+ * write. A header, not a body field, so an older server simply ignores it.
+ * No header (older apps, star taps) is no check.
+ */
+export const mealIfMatch = (version: number): string => `"${version}"`;
+
+/** The version an `If-Match` header names: `undefined` for no header (or
+ * `*`, any version), `null` for one that is not a single strong `"<n>"`. */
+export function parseMealIfMatch(header: string | string[] | undefined): number | undefined | null {
+  if (header === undefined) return undefined;
+  if (Array.isArray(header)) return null;
+  const value = header.trim();
+  if (value === "*") return undefined;
+  const match = /^"([1-9][0-9]{0,9})"$/.exec(value);
+  const version = match ? Number(match[1]) : NaN;
+  return Number.isSafeInteger(version) && version <= 2147483647 ? version : null;
+}
 
 export const mealsResponseSchema = z.object({ items: z.array(mealItemSchema) });
 export type MealsResponse = z.infer<typeof mealsResponseSchema>;

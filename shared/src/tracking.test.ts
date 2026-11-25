@@ -6,8 +6,42 @@ import {
   allergenReactionPauses,
   deriveAllergenStatus,
   markAllergenEstablishedInputSchema,
+  mealIfMatch,
+  mealItemSchema,
+  parseMealIfMatch,
   unionAllergenStatus,
 } from "./tracking.js";
+
+// Ledger 1160d: the meal version Edit meal's Save names in `If-Match`.
+describe("mealIfMatch / parseMealIfMatch", () => {
+  it("round-trips a version as one strong entity tag", () => {
+    expect(mealIfMatch(3)).toBe('"3"');
+    expect(parseMealIfMatch(mealIfMatch(3))).toBe(3);
+    expect(parseMealIfMatch(mealIfMatch(2147483647))).toBe(2147483647);
+    expect(parseMealIfMatch(' "12" ')).toBe(12);
+  });
+
+  it("reads no header, or `*`, as no check", () => {
+    expect(parseMealIfMatch(undefined)).toBeUndefined();
+    expect(parseMealIfMatch("*")).toBeUndefined();
+  });
+
+  it("refuses anything that is not one strong \"<n>\" a Postgres integer holds", () => {
+    for (const bad of ["3", 'W/"3"', '"0"', '"-1"', '"03"', '"1.5"', '"1", "2"', '"2147483648"', '"99999999999"', "", '""']) {
+      expect(parseMealIfMatch(bad), bad).toBeNull();
+    }
+    expect(parseMealIfMatch(['"1"', '"2"'])).toBeNull();
+  });
+});
+
+describe("mealItemSchema version", () => {
+  const meal = { id: "00000000-0000-4000-8000-000000000001", babyId: "00000000-0000-4000-8000-000000000002", servedAt: "2026-11-24T10:00:00.000Z", reactionNote: null, notes: null, recipeId: null, recipeTitle: null, foods: [] };
+  it("is optional, so an older server's answer still parses", () => {
+    expect(mealItemSchema.safeParse(meal).success).toBe(true);
+    expect(mealItemSchema.parse({ ...meal, version: 4 }).version).toBe(4);
+    expect(mealItemSchema.safeParse({ ...meal, version: 0 }).success).toBe(false);
+  });
+});
 
 // The full precedence table for the derived-ladder/manual-override union, in
 // one place. The route (server/src/routes/meals.ts) and the AI baby-profile

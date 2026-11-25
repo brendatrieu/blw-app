@@ -19,6 +19,7 @@ import {
   markAllergenEstablishedInputSchema,
   mealIdParamSchema,
   mealsQuerySchema,
+  parseMealIfMatch,
   ratingHistoryQuerySchema,
   updateMealInputSchema,
   updatePlateMealInputSchema,
@@ -44,9 +45,10 @@ import {
   storageItems,
 } from "../db/schema.js";
 import { returnServings } from "../services/storage.js";
-import { PlateAborted, writePlate } from "../services/plate.js";
+import { PlateAborted, mealChanged, writePlate } from "../services/plate.js";
 import { loadAllergenDetail, loadAllergenProgress } from "../services/allergens.js";
 import {
+  bumpMealVersions,
   countFoodsTried,
   countServed,
   ingredientUnion,
@@ -497,6 +499,9 @@ export function registerMealRoutes(app: FastifyInstance, db: Database): void {
     if (!params.success) return notFound(reply);
 
     const userId = currentUserId(request);
+    // Ledger 1160d: the meal version Edit's copy was made from, if it says.
+    const expected = parseMealIfMatch(request.headers["if-match"]);
+    if (expected === null) return badRequest(reply, { "if-match": 'one meal version, as "<n>"' });
 
     // DESIGN-B §4: the whole edit runs in ONE transaction behind a lock on the
     // meal row, because every rule below reads state first (the recipe set,
@@ -513,6 +518,12 @@ export function registerMealRoutes(app: FastifyInstance, db: Database): void {
           .where(ownedMealCondition(db, params.data.id, userId))
           .for("update");
         if (!locked) throw new MealEditAborted({ code: 404 });
+        // Ledger 1160d: every edit bumps the meal's version; one sent with
+        // `If-Match` only from that version (compare-and-bump, one
+        // statement), else it is the 409 `meal_changed` and nothing is
+        // written. The lock above queues two edits, so of two made from one
+        // copy exactly one lands.
+        if (!(await bumpMealVersions(tx, [locked.id], expected))) throw mealChanged();
 
         // Ledger 901: the plate shape (`items` or `itemRatings`) goes through
         // writePlate under this same lock; the legacy shape runs below.

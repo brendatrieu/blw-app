@@ -235,6 +235,23 @@ export async function writeMealMirror(tx: Transaction, mealId: string): Promise<
     .where(eq(meals.id, mealId));
 }
 
+/**
+ * Ledger 1160d: bumps the version of each meal, in the caller's transaction
+ * (every meal write that changes what Edit meal shows calls this). With
+ * `expected` it is the compare-and-bump of a PATCH's `If-Match`, ONE
+ * statement, so a meal is bumped only from the version the copy was made
+ * from. False when a meal was not at that version (or not there at all).
+ */
+export async function bumpMealVersions(tx: Transaction, mealIds: readonly string[], expected?: number): Promise<boolean> {
+  if (mealIds.length === 0) return true;
+  const bumped = await tx
+    .update(meals)
+    .set({ version: sql`${meals.version} + 1` })
+    .where(and(inArray(meals.id, [...mealIds]), expected === undefined ? undefined : eq(meals.version, expected)))
+    .returning();
+  return bumped.length === new Set(mealIds).size;
+}
+
 /** The CURRENT ingredient foods of each recipe, in one query. A recipe with
  * no ingredients maps to an empty set. */
 export async function loadIngredientFoodIds(
@@ -277,6 +294,10 @@ export async function loadMeals(
       servedAt: meals.servedAt,
       reactionNote: meals.reactionNote,
       notes: meals.notes,
+      // Ledger 1160d: only beside the plate, like `recipes.deleted_at`
+      // below, so `items: false` never names a column a pre-0028 database
+      // (the prod-backup dry run's) lacks.
+      ...(options.items ? { version: meals.version } : {}),
     })
     .from(meals)
     .where(inArray(meals.id, mealIds));
@@ -348,6 +369,7 @@ export async function loadMeals(
           recipeTitle: first?.title ?? null,
           recipeRating: first?.rating ?? null,
           foods: [],
+          ...("version" in row ? { version: row.version } : {}),
         },
       ];
     }),

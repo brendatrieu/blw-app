@@ -37,7 +37,7 @@ import type { Database } from "../db/index.js";
 import { choosableFoodsCondition, visibleFoodsCondition } from "../services/foods.js";
 import { choosableRecipesCondition } from "../services/recipes.js";
 import { buildCandidateSlug, isUniqueViolation, SLUG_ATTEMPTS } from "../services/slugs.js";
-import { type Transaction } from "../services/meals.js";
+import { bumpMealVersions, type Transaction } from "../services/meals.js";
 import { syncLegacy } from "../services/plate.js";
 import { healMealItems } from "../db/migrate.js";
 import {
@@ -583,6 +583,9 @@ export function registerCatalogRoutes(app: FastifyInstance, db: Database): void 
           .for("update")
       ).map((row) => row.id);
       if (mealIds.length > 0) await healMealItems(tx, mealIds);
+      // Ledger 1160d: their items and foods are re-pointed below, so an Edit
+      // copy made before this is an older version.
+      await bumpMealVersions(tx, mealIds);
 
       // A meal that already holds the replacement keeps that row; if only
       // this food's row said which storage item it was served from, the kept

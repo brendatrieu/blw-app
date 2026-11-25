@@ -34,8 +34,9 @@ const bad = (details: unknown) => new PlateAborted({ code: 400, details });
 
 /** A kept item, an item rating or an unchanged container that is not on the
  * meal any more: another device, or a heal rebuild, replaced it. The client
- * refetches the meal and re-applies nothing on its own (SPEC §1.4 step 1). */
-const mealChanged = () =>
+ * refetches the meal and re-applies nothing on its own (SPEC §1.4 step 1).
+ * Also a PATCH whose `If-Match` names an older meal version (ledger 1160d). */
+export const mealChanged = () =>
   new PlateAborted({
     code: 409,
     body: { error: "meal_changed", message: "This meal was changed somewhere else. Reload it and try again." },
