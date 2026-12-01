@@ -552,6 +552,32 @@ describe("one swipe moves at most one slide, however hard (ledger 1161)", () => 
     expect(snaps(renderTour()), "a wheel reopens every slide").toEqual(ALL);
   });
 
+  // V61 c1 F1: a key that scrolled the track itself, not through goTo, kept
+  // the window, so End right after a touch on slide 2 stopped on slide 3.
+  it("Chromium: a key after a touch reopens every slide too, so End reaches the last", () => {
+    vi.stubGlobal("CSS", { supports: () => false });
+    h.reset();
+    const listeners = fakeDocument();
+    const scrolls: ScrollCall[] = [];
+    let view = renderTour();
+    const track = fakeTrack(scrolls);
+    view.track.ref!.current = track;
+    view = scrollTo(view, 1);
+    track.scrollLeft = SLIDE_WIDTH;
+    touch(view);
+    expect(snaps(renderTour())).toEqual(around(1));
+    listeners.at(-1)!({
+      key: "End",
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      target: { tagName: "DIV" },
+      preventDefault: () => {},
+    });
+    expect(snaps(renderTour()), "End reopens every slide before it scrolls").toEqual(ALL);
+    expect(scrolls.at(-1)).toEqual({ left: (TOUR_SLIDE_COUNT - 1) * SLIDE_WIDTH, behavior: "smooth" });
+  });
+
   it("iOS (WebKit): a touch never moves the snap points (item 797)", () => {
     vi.stubGlobal("CSS", {
       supports: (property: string, value?: string) => property === "-webkit-touch-callout" && value === "none",
