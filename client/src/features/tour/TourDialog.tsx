@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Button } from "../../components/ui/Button.js";
 import { Dialog } from "../../components/ui/Dialog.js";
+import { usePagedTrack } from "../../components/ui/Pager.js";
 // Aliased: `track` is already a local name in here for the scroll container.
 import { track as trackEvent } from "../../lib/usage/track.js";
 import { usePreferences, useCompleteTour } from "./hooks.js";
 import { TOUR_SLIDES, TOUR_SLIDE_COUNT } from "./slides.js";
-import { prefersReducedMotion } from "../../lib/scrollTrack.js";
 import { clampSlide, resolveTourExit, slideIndexFromScroll, type TourExitVia, type TourSource } from "./tour.js";
 
 interface TourDialogProps {
@@ -25,6 +25,9 @@ interface TourDialogProps {
  * position (`slideIndexFromScroll`) instead of being a second source of
  * truth that can disagree with what is on screen. Back, Next, the dots and
  * the arrow keys all just scroll the track; nothing else moves the state.
+ * Ledger 1161: it is the Pager's swipe track (`usePagedTrack`, items 778,
+ * 797), so one swipe moves at most one slide however hard. Its own copy had
+ * neither snap-always nor the touch window, and a hard flick flew past one.
  *
  * Mounted only while it is open (see `TourProvider`), so the replay latch
  * below is decided fresh on every visit.
@@ -33,8 +36,9 @@ export function TourDialog({ onClose, source }: TourDialogProps) {
   const { data: preferences, status } = usePreferences();
   const completeTour = useCompleteTour();
 
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const [index, setIndex] = useState(0);
+  const track = usePagedTrack(TOUR_SLIDE_COUNT, 1);
+  const { trackRef, goTo: scrollToSlide } = track;
+  const index = track.pages.page;
   /**
    * The same number as `index`, mirrored into a ref purely so `exit` does not
    * have to depend on it: `exit` is `Dialog`'s `onClose`, and a new identity
@@ -42,6 +46,7 @@ export function TourDialog({ onClose, source }: TourDialogProps) {
    * restores focus and the page's scroll lock — mid-swipe.
    */
   const indexRef = useRef(0);
+  indexRef.current = index;
 
   /**
    * Whether the tour was ALREADY marked seen when this dialog opened — i.e.
@@ -57,17 +62,6 @@ export function TourDialog({ onClose, source }: TourDialogProps) {
     replayRef.current = preferences?.tourCompletedAt != null;
   }, [status, preferences]);
 
-  const scrollToSlide = useCallback((next: number) => {
-    const track = trackRef.current;
-    if (!track) return;
-    const width = track.clientWidth;
-    if (width <= 0) return;
-    track.scrollTo({
-      left: clampSlide(next, TOUR_SLIDE_COUNT) * width,
-      behavior: prefersReducedMotion() ? "auto" : "smooth",
-    });
-  }, []);
-
   // ← → Home End move between slides. Bound to the document rather than to a
   // focusable wrapper so the keys work the moment the dialog opens, before
   // anything inside it has been tabbed to.
@@ -79,9 +73,9 @@ export function TourDialog({ onClose, source }: TourDialogProps) {
       const tag = target?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
-      const track = trackRef.current;
-      if (!track) return;
-      const current = slideIndexFromScroll(track.scrollLeft, track.clientWidth, TOUR_SLIDE_COUNT);
+      const el = trackRef.current;
+      if (!el) return;
+      const current = slideIndexFromScroll(el.scrollLeft, el.clientWidth, TOUR_SLIDE_COUNT);
 
       const next =
         event.key === "ArrowRight"
@@ -101,7 +95,7 @@ export function TourDialog({ onClose, source }: TourDialogProps) {
 
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [scrollToSlide]);
+  });
 
   /**
    * Every way out — Skip, Get started, an overlay tap, Escape — lands here.
@@ -146,12 +140,9 @@ export function TourDialog({ onClose, source }: TourDialogProps) {
 
       <div
         ref={trackRef}
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          const next = slideIndexFromScroll(element.scrollLeft, element.clientWidth, TOUR_SLIDE_COUNT);
-          indexRef.current = next;
-          setIndex(next);
-        }}
+        onScroll={track.onScroll}
+        onTouchStart={track.onTouchStart}
+        onWheel={track.onWheel}
         aria-roledescription="carousel"
         aria-label="Tour slides"
         // `items-stretch`: every slide is as tall as the tallest one, so the
@@ -167,7 +158,9 @@ export function TourDialog({ onClose, source }: TourDialogProps) {
             role="group"
             aria-roledescription="slide"
             aria-label={`${slideIndex + 1} of ${TOUR_SLIDE_COUNT}`}
-            className="flex w-full shrink-0 snap-center flex-col items-center justify-center gap-4 px-2 py-6 text-center"
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-4 px-2 py-6 text-center ${
+              track.near === null || Math.abs(slideIndex - track.near) <= 1 ? "snap-center snap-always" : "snap-align-none"
+            }`}
           >
             <span
               aria-hidden="true"

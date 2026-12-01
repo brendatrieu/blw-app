@@ -492,3 +492,76 @@ describe("TourDialog (items 310, 313)", () => {
     expect(h.closes.count).toBe(1);
   });
 });
+
+// Ledger 1161 ("swiping through the tour will skip slides depending on swipe
+// strength"): the tour is the Pager's swipe track (items 778, 797), so a flick
+// stops at the next slide however hard it is.
+describe("one swipe moves at most one slide, however hard (ledger 1161)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const snaps = (view: ReturnType<typeof renderTour>) =>
+    (view.track.props.children as Rendered[]).map((slide) =>
+      String(slide.props.className)
+        .split(" ")
+        .filter((name) => name.startsWith("snap-"))
+        .join(" "),
+    );
+  const ALL = Array<string>(TOUR_SLIDE_COUNT).fill("snap-center snap-always");
+  /** The touched slide and its neighbours snap; every other slide is passed over. */
+  const around = (near: number) =>
+    ALL.map((all, index) => (Math.abs(index - near) <= 1 ? all : "snap-align-none"));
+  const touch = (view: ReturnType<typeof renderTour>) => (view.track.props.onTouchStart as () => void)();
+
+  it("every slide stops a flick (snap-always), so iOS never flies past one", () => {
+    h.reset();
+    expect(snaps(renderTour())).toEqual(ALL);
+  });
+
+  it("Chromium: a touch freezes the snap points to its slide and the neighbours; Next, Back, a dot and a wheel reopen them", () => {
+    vi.stubGlobal("CSS", { supports: () => false });
+    h.reset();
+    const scrolls: ScrollCall[] = [];
+    let view = renderTour();
+    view.track.ref!.current = fakeTrack(scrolls);
+    view = scrollTo(view, 2);
+    touch(view);
+    view = renderTour();
+    expect(snaps(view)).toEqual(around(2));
+    // The flick lands one on; the window stays where the touch began.
+    view = scrollTo(view, 3);
+    expect(snaps(view)).toEqual(around(2));
+    view.primary.props.onClick?.();
+    view = renderTour();
+    expect(snaps(view), "Next reopens every slide before it scrolls").toEqual(ALL);
+    expect(scrolls.at(-1)).toEqual({ left: 4 * SLIDE_WIDTH, behavior: "smooth" });
+
+    touch(view);
+    expect(snaps(renderTour())).toEqual(around(3));
+    view = renderTour();
+    view.back!.props.onClick?.();
+    expect(snaps(renderTour()), "Back reopens every slide").toEqual(ALL);
+
+    touch(view);
+    view = renderTour();
+    view.dots[0]!.props.onClick?.();
+    expect(snaps(renderTour()), "a dot reopens every slide").toEqual(ALL);
+    expect(scrolls.at(-1)).toEqual({ left: 0, behavior: "smooth" });
+
+    touch(view);
+    view = renderTour();
+    (view.track.props.onWheel as () => void)();
+    expect(snaps(renderTour()), "a wheel reopens every slide").toEqual(ALL);
+  });
+
+  it("iOS (WebKit): a touch never moves the snap points (item 797)", () => {
+    vi.stubGlobal("CSS", {
+      supports: (property: string, value?: string) => property === "-webkit-touch-callout" && value === "none",
+    });
+    h.reset();
+    let view = renderTour();
+    for (const index of [1, 2, 3, 2, 0]) {
+      view = scrollTo(view, index);
+      touch(view);
+      expect(snaps(renderTour())).toEqual(ALL);
+    }
+  });
+});
