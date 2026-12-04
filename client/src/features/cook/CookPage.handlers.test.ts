@@ -153,8 +153,8 @@ describe("CookPage: the screen stays awake (ledger 1096)", () => {
 });
 
 // Ledger 1162 (unproven candidate): leaving cook mode, by its X or any other
-// way, zooms the page for one frame (pwa/pageScale.ts); never while open.
-describe("CookPage: leaving zooms the page for one frame (ledger 1162)", () => {
+// way, zooms the page briefly (pwa/pageScale.ts); never while open.
+describe("CookPage: leaving zooms the page briefly (ledger 1162)", () => {
   it("nudges once, from the mount effect's cleanup only", () => {
     render("?stage=9&step=2");
     const cleanups = h.effects.map((effect) => effect());
