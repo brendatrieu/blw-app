@@ -61,9 +61,9 @@ export function CookPage() {
     const release = keepScreenAwake();
     return () => {
       release();
-      // Ledger 1162 (unproven): the installed iOS app lost the app header
-      // after this page until a pinch; on leaving, a brief zoom from script,
-      // as a small pinch (pwa/pageScale.ts).
+      // Ledger 1162: the installed iOS app lost the app header after this
+      // page until a pinch; on leaving, a brief zoom from script, as a small
+      // pinch (pwa/pageScale.ts).
       nudgePageScale();
     };
   }, []);

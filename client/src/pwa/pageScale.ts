@@ -1,8 +1,11 @@
 /**
- * Ledger 1162, UNPROVEN until the owner's phone check (never reproduced): in the
- * iOS 26 installed app the app header was not drawn after leaving cook mode by
- * its X (its box in place, nothing painted in it) until a pinch brought it
- * back. This zooms the page briefly from script, as a small pinch: two frames
+ * Ledger 1162: in the iOS 26 installed app the app header was not drawn after
+ * leaving cook mode by its X (its box in place, nothing painted in it) until a
+ * pinch brought it back. Reproduced on iOS 16.4 in a full-screen web view laid
+ * out like the installed app (V-1162 c3): it happens when WebKit's
+ * back-navigation scroll restore from the one-screen cook route lands at 0;
+ * iOS 26 itself is the owner's phone check. This zooms the page briefly from
+ * script, as a small pinch: two frames
  * after leaving (the page underneath has painted), the viewport meta gets
  * initial-scale NUDGE_SCALE (the later key wins), the next frame its own
  * content back.
