@@ -211,7 +211,7 @@ repo-scoped `GITHUB_TOKEN`, and a public repo gets unlimited free GHCR
 storage/bandwidth.
 
 The first deploy still needs step 5 done manually once (the workflow only
-runs `docker compose pull app && docker compose up -d --wait` — it assumes
+runs `docker compose pull app caddy && docker compose up -d --wait` — it assumes
 `/opt/blw/docker-compose.yml`, `Caddyfile`, and `.env` already exist).
 
 ## 7. Backups
@@ -411,6 +411,22 @@ it sends. See `trustCaddyHop` in `server/src/plugins/rate-limit.ts`.
   app sees that thing as the client. Revisit `trustCaddyHop` then.
 - To check on the VM: `docker compose logs app | grep remoteAddress` shows
   your phone's public address, not a `172.x` container address.
+
+## Security maintenance (set up 2026-12-03)
+
+- **OS updates:** `unattended-upgrades` installs security updates only
+  (`/etc/apt/apt.conf.d/52unattended-upgrades-local`). The same file sets
+  `Automatic-Reboot "true"` at `Automatic-Reboot-Time "08:00"`: the VM stays
+  on UTC, so that is 3 AM Eastern in winter (4 AM in summer), about a minute
+  offline, and only when an update needs a restart. The containers come back
+  on boot (`restart: unless-stopped`). The nightly backup at 08:15 UTC runs
+  after it. Keep the VM on UTC: the backup's cron time is in UTC too.
+- **Caddy:** each deploy pulls `caddy:2-alpine` along with the app, so Caddy
+  updates ride with the next push (a few seconds offline when it changes).
+  Between deploys: `docker compose pull caddy && docker compose up -d --no-deps caddy`.
+- **Postgres** (`postgres:17-alpine`) is not pulled by deploys: a minor update
+  restarts the database, so do it deliberately (backup first).
+- **rpcbind** (port 111, NFS only) is masked; nothing here uses NFS.
 
 ## Known follow-up
 

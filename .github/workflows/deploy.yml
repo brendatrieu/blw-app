@@ -64,5 +64,5 @@ jobs:
           script: |
             set -euo pipefail
             cd /opt/blw
-            docker compose pull app
+            docker compose pull app caddy
             docker compose up -d --wait
