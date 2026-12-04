@@ -14,6 +14,7 @@ import { awaitingDetail } from "../../lib/detailQuery.js";
 import { glowTiles } from "../../lib/glows.js";
 import { swipeStep } from "../../lib/scrollTrack.js";
 import { ignoreTapsBriefly } from "../../lib/tapGuard.js";
+import { nudgePageScale } from "../../pwa/pageScale.js";
 import { keepScreenAwake } from "../../pwa/wakeLock.js";
 import { setStatusBarSurface } from "../../theme.js";
 import { IngredientList } from "../../pages/RecipeDetailPage.js";
@@ -57,7 +58,13 @@ export function CookPage() {
     // Ledger 1090: one screen on the glow ground, so the installed app's
     // status bar shows the ground's top row (theme.ts STATUS_BAR.top).
     setStatusBarSurface("top");
-    return keepScreenAwake();
+    const release = keepScreenAwake();
+    return () => {
+      release();
+      // Ledger 1162 (unproven): the installed iOS app lost the app header
+      // after this page until a pinch; re-sync WebKit's page scale on leaving.
+      nudgePageScale();
+    };
   }, []);
 
   // The stage the recipe page showed rides in the URL; without one (a typed

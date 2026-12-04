@@ -20,6 +20,7 @@ const h = vi.hoisted(() => {
     leave: vi.fn(),
     release: vi.fn(),
     keepScreenAwake: vi.fn(),
+    nudgePageScale: vi.fn(),
     ignoreTapsBriefly: vi.fn(),
     setStatusBarSurface: vi.fn(),
     useRef: (init: unknown) => {
@@ -59,6 +60,7 @@ vi.mock("../catalog/hooks.js", () => ({
 vi.mock("../babies/useActiveBaby.js", () => ({ useActiveBaby: () => ({ activeBaby: null, isLoading: false }) }));
 vi.mock("../../components/ui/BackButton.js", () => ({ useBackNavigate: () => h.leave }));
 vi.mock("../../pwa/wakeLock.js", () => ({ keepScreenAwake: h.keepScreenAwake }));
+vi.mock("../../pwa/pageScale.js", () => ({ nudgePageScale: h.nudgePageScale }));
 vi.mock("../../lib/tapGuard.js", () => ({ ignoreTapsBriefly: h.ignoreTapsBriefly }));
 vi.mock("../../theme.js", () => ({ setStatusBarSurface: h.setStatusBarSurface }));
 
@@ -132,11 +134,14 @@ afterEach(() => {
 });
 
 describe("CookPage: the screen stays awake (ledger 1096)", () => {
-  it("asks once on open and hands the release back as the effect's cleanup", () => {
+  it("asks once on open and lets go in the mount effect's cleanup", () => {
     render("?stage=9");
-    const cleanups = h.effects.map((effect) => effect());
+    const cleanup = h.effects[0]!();
     expect(h.keepScreenAwake).toHaveBeenCalledTimes(1);
-    expect(cleanups).toContain(h.release);
+    expect(h.deps[0]).toEqual([]);
+    expect(h.release).not.toHaveBeenCalled();
+    (cleanup as () => void)();
+    expect(h.release).toHaveBeenCalledTimes(1);
   });
 
   it("puts the glow ground's top colour under the status bar (ledger 1090: outside AppLayout)", () => {
@@ -144,6 +149,19 @@ describe("CookPage: the screen stays awake (ledger 1096)", () => {
     h.effects.forEach((effect) => effect());
     expect(h.setStatusBarSurface).toHaveBeenCalledTimes(1);
     expect(h.setStatusBarSurface).toHaveBeenCalledWith("top");
+  });
+});
+
+// Ledger 1162 (unproven candidate): leaving cook mode, by its X or any other
+// way, re-syncs WebKit's page scale (pwa/pageScale.ts); never while open.
+describe("CookPage: leaving re-syncs the page scale (ledger 1162)", () => {
+  it("nudges once, from the mount effect's cleanup only", () => {
+    render("?stage=9&step=2");
+    const cleanups = h.effects.map((effect) => effect());
+    expect(h.nudgePageScale).not.toHaveBeenCalled();
+    (cleanups[0] as () => void)();
+    expect(h.nudgePageScale).toHaveBeenCalledTimes(1);
+    expect(h.deps[0]).toEqual([]);
   });
 });
 
