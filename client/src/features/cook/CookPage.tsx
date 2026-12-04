@@ -62,7 +62,8 @@ export function CookPage() {
     return () => {
       release();
       // Ledger 1162 (unproven): the installed iOS app lost the app header
-      // after this page until a pinch; re-sync WebKit's page scale on leaving.
+      // after this page until a pinch; on leaving, one frame of zoom from
+      // script, as a small pinch (pwa/pageScale.ts).
       nudgePageScale();
     };
   }, []);
