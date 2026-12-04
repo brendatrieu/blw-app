@@ -242,6 +242,8 @@ Add to root's crontab (`sudo crontab -e`):
 0 3 * * * /opt/blw/backup.sh >> /var/log/blw-backup.log 2>&1
 ```
 
+> **What runs today (since 2026-11):** the nightly job is `/etc/cron.d/littlemeals-backup` at **08:15 UTC**, encrypted and copied offsite, not this root crontab line. The steps above are the original setup.
+
 **Weekly offsite copy** — install [rclone](https://rclone.org/) and
 configure a remote for Backblaze B2 or Cloudflare R2 (both have a free tier
 well above what nightly Postgres dumps of this app need):
@@ -427,6 +429,15 @@ it sends. See `trustCaddyHop` in `server/src/plugins/rate-limit.ts`.
 - **Postgres** (`postgres:17-alpine`) is not pulled by deploys: a minor update
   restarts the database, so do it deliberately (backup first).
 - **rpcbind** (port 111, NFS only) is masked; nothing here uses NFS.
+- **Docker Engine** comes from Docker's own apt repository, which these
+  security-only upgrades do not cover: update it deliberately (it restarts
+  every container).
+- **If a new Caddy breaks the Caddyfile** at deploy time, pin the last good
+  version in `docker-compose.yml` (e.g. `caddy:2.11.9-alpine`) and push, or
+  on the VM edit the image tag and run `docker compose up -d --no-deps caddy`.
+- Automatic restarts happen at 08:00 UTC; a deploy pushed in the minutes
+  around then can be cut off or refused (logins are closed from 07:55). Re-run
+  it from GitHub Actions if so.
 
 ## Known follow-up
 
