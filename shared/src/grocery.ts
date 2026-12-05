@@ -19,9 +19,15 @@ export const GROCERY_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const uuid = z.string().uuid();
 
-/** GET /api/babies/:babyId/grocery?from=YYYY-MM-DD (the caller's local today). */
-export const groceryQuerySchema = z.object({ from: planDateSchema });
-export type GroceryQuery = z.infer<typeof groceryQuerySchema>;
+/** GET /api/babies/:babyId/grocery?from=YYYY-MM-DD (the caller's local today).
+ * Every one of the 7 days must be a date too: from 9999-12-26 on, the last
+ * would be in year 10000, which no YYYY-MM-DD (or the database) can hold. */
+export const groceryQuerySchema = z.object({
+  from: planDateSchema.refine(
+    (from) => groceryDates(from).every((date) => planDateSchema.safeParse(date).success),
+    "the 7 days must end by 9999-12-31",
+  ),
+});
 
 /** What a row's icon and name need (the client's `foodPlate`). */
 export const groceryFoodSchema = z.object({

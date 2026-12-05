@@ -74,7 +74,7 @@ const KEYS = [BANANA, CINNAMON, STRAWBERRY];
 const NOW = Date.parse("2026-12-06T17:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 /** The server answered on this visit. */
-const answered = { data: LIST, isPending: false, isSuccess: true, isFetchedAfterMount: true, isFetching: false };
+const answered = { data: LIST, isPending: false, isSuccess: true, isFetchedAfterMount: true, isFetching: false, fetchStatus: "idle" };
 
 function render(): El {
   h.i = 0;
@@ -131,6 +131,16 @@ describe("ticking a row", () => {
     h.baby = { activeBaby: { id: "baby-2" }, isLoading: false };
     expect(checked(render())).toEqual([STRAWBERRY]);
   });
+
+  it("switching babies after a tick shows the other baby's stored ticks, not the tick just made", () => {
+    h.stored = { "baby-2": { [STRAWBERRY]: NOW } };
+    (rows(render())[0]!.props.onToggle as () => void)();
+    expect(checked(render())).toEqual([BANANA]);
+    h.baby = { activeBaby: { id: "baby-2" }, isLoading: false };
+    expect(checked(render())).toEqual([STRAWBERRY]);
+    h.baby = { activeBaby: { id: "baby-1" }, isLoading: false };
+    expect(checked(render())).toEqual([BANANA]);
+  });
 });
 
 describe("Select all", () => {
@@ -175,10 +185,14 @@ describe("tick lifetime (7 days, or until the row leaves the list; never dropped
 
   it("while the list loads or restores, or a refetch failed, nothing is dropped from storage", () => {
     for (const grocery of [
-      { data: undefined, isPending: true, isSuccess: false, isFetchedAfterMount: false, isFetching: true }, // loading
-      { data: undefined, isPending: true, isSuccess: false, isFetchedAfterMount: false, isFetching: false }, // restoring / offline
-      { ...answered, isFetchedAfterMount: false, isFetching: true }, // the cached list shown while it refetches
-      { ...answered, isFetchedAfterMount: false, isFetching: false }, // the cached list, not refetched yet
+      { data: undefined, isPending: true, isSuccess: false, isFetchedAfterMount: false, isFetching: true, fetchStatus: "fetching" }, // loading
+      { data: undefined, isPending: true, isSuccess: false, isFetchedAfterMount: false, isFetching: false, fetchStatus: "paused" }, // restoring / offline
+      { ...answered, isFetchedAfterMount: false, isFetching: true, fetchStatus: "fetching" }, // the cached list shown while it refetches
+      { ...answered, isFetchedAfterMount: false }, // the cached list, not refetched yet
+      // Offline, the refetch waits for the network: paused, which isFetching
+      // does not count. (A restore landing after mount copies the saved fetch
+      // count, so isFetchedAfterMount can read true for a restored list.)
+      { ...answered, isFetching: false, fetchStatus: "paused" },
       { ...answered, isSuccess: false, isError: true }, // the refetch failed: the old list stays on screen
     ]) {
       h.grocery = grocery;
@@ -204,7 +218,7 @@ describe("tick lifetime (7 days, or until the row leaves the list; never dropped
 
   it("a tick past 7 days shows unticked, and tapping that row ticks it again", () => {
     h.stored = { "baby-1": { [BANANA]: NOW - 8 * DAY } };
-    h.grocery = { ...answered, isFetching: true };
+    h.grocery = { ...answered, isFetching: true, fetchStatus: "fetching" };
     const tree = render();
     expect(checked(tree)).toEqual([]);
     (rows(tree)[0]!.props.onToggle as () => void)();

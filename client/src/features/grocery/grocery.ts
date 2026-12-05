@@ -49,13 +49,18 @@ export function groceryCards(list: GroceryList): GroceryCard[] {
         times: 1,
         icon: { kind: "food" as const, food },
       })),
-      ...recipe.extras.map((extra) => ({
-        key: `${recipe.id}/extra:${extra.name.toLowerCase()}`,
-        name: extra.name,
-        note: extra.quantityNote,
-        times: 1,
-        icon: { kind: "extra" as const, name: extra.name },
-      })),
+      ...recipe.extras.map((extra, index) => {
+        // Only new input drops a repeated extra; an older recipe can still name one twice: two rows, two keys.
+        const name = extra.name.toLowerCase();
+        const repeat = recipe.extras.slice(0, index).filter((earlier) => earlier.name.toLowerCase() === name).length;
+        return {
+          key: `${recipe.id}/extra:${name}${repeat > 0 ? `#${repeat + 1}` : ""}`,
+          name: extra.name,
+          note: extra.quantityNote,
+          times: 1,
+          icon: { kind: "extra" as const, name: extra.name },
+        };
+      }),
     ],
   }));
   if (list.foods.length > 0) {

@@ -82,8 +82,11 @@ export function GroceryPage() {
   const shown = keepTicks(stored, keys, Date.now());
   // Storage forgets the others only once the server has answered on this
   // visit: never from a list still loading, restored from the cache, or
-  // kept after a failed refetch.
-  const answered = grocery.isSuccess && grocery.isFetchedAfterMount && !grocery.isFetching;
+  // kept after a failed refetch. "idle", not !isFetching: a refetch waiting
+  // for the network is "paused", which isFetching does not count (and a
+  // restore landing after mount copies the saved fetch count, so
+  // isFetchedAfterMount alone would read true for a restored list).
+  const answered = grocery.isSuccess && grocery.isFetchedAfterMount && grocery.fetchStatus === "idle";
   const forget = answered && Object.keys(shown).length !== Object.keys(stored).length;
   const write = (ticks: Ticks) => {
     if (!babyId) return;

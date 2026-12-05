@@ -73,6 +73,10 @@ describe("groceryCards", () => {
     // The same food in two recipes and on its own is three rows, three keys.
     expect(rowKeys(cards)).toEqual(KEYS);
   });
+  it("an extra named twice in one recipe is two rows with two keys", () => {
+    const recipe = { ...LIST.recipes[1]!, ingredients: [], extras: [{ name: "Olive oil", quantityNote: "1 tsp" }, { name: "olive oil", quantityNote: "for the pan" }] };
+    expect(rowKeys(groceryCards({ ...LIST, recipes: [recipe], foods: [] }))).toEqual([`${STRIPS}/extra:olive oil`, `${STRIPS}/extra:olive oil#2`]);
+  });
   it("no foods on their own: no On their own card; an empty list: no cards", () => {
     expect(groceryCards({ ...LIST, foods: [] }).map((card) => card.title)).toEqual(["Pancakes", "Strips"]);
     expect(groceryCards({ ...LIST, recipes: [], foods: [] })).toEqual([]);

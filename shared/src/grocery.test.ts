@@ -170,5 +170,8 @@ describe("buildGroceryList (ledger 1171)", () => {
     expect(groceryListSchema.parse(list)).toEqual(list);
     expect(groceryQuerySchema.safeParse({ from: "2026-12-06" }).success).toBe(true);
     for (const from of [undefined, "", "2026-12-6", "2026-02-30", "tomorrow"]) expect(groceryQuerySchema.safeParse({ from }).success).toBe(false);
+    // The 7th day must be a date too: from 9999-12-26 on it would be in year 10000.
+    expect(groceryQuerySchema.safeParse({ from: "9999-12-25" }).success).toBe(true);
+    for (const from of ["9999-12-26", "9999-12-31"]) expect(groceryQuerySchema.safeParse({ from }).success, from).toBe(false);
   });
 });

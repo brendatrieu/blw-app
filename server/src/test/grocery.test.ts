@@ -119,7 +119,8 @@ describe("grocery list (ledger 1171)", () => {
     expect((await grocery(TODAY, MISSING)).statusCode).toBe(404);
     expect((await grocery(TODAY, "not-a-uuid")).statusCode).toBe(404);
     expect((await grocery(TODAY, babyId, null)).statusCode).toBe(401);
-    for (const from of [null, "", "2026-12-6", "2026-02-30", "today"]) {
+    // 9999-12-26 on: a real date whose 7th day is not (year 10000), so 400, never a 500.
+    for (const from of [null, "", "2026-12-6", "2026-02-30", "today", "9999-12-26", "9999-12-31"]) {
       const response = await grocery(from);
       expect(response.statusCode, String(from)).toBe(400);
       expect(response.json().error).toBe("invalid_request");
@@ -128,6 +129,7 @@ describe("grocery list (ledger 1171)", () => {
     const theirs = (await inject("POST", "/api/babies", { name: "Wren", birthDate: "2025-06-15" }, stranger)).json<Baby>().id;
     expect((await grocery(TODAY, theirs, stranger)).json()).toEqual({ from: TODAY, to: "2026-12-12", recipes: [], foods: [] });
     expect((await grocery(TODAY, theirs)).statusCode).toBe(404);
+    expect(await list("9999-12-25")).toEqual({ from: "9999-12-25", to: "9999-12-31", recipes: [], foods: [] });
   });
 
   it("an empty plan is an empty list over the 7 days", async () => {
