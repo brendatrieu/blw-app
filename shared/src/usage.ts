@@ -60,6 +60,8 @@ export const ROUTE_PATTERNS = [
   "/plan",
   /** Daily meals, a page since ledger 924. */
   "/plan/daily-meals",
+  /** The grocery list (ledger 1171): the next 7 days' unserved plan. */
+  "/plan/grocery",
   "/plan/:date/:slotId",
   "/storage",
   "/storage/add",

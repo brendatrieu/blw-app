@@ -25,10 +25,13 @@ import {
   PLATE_NOTHING_COUNTS,
   addPlannedMealInputSchema,
   babyIdRouteParamSchema,
+  buildGroceryList,
   copyPlanInputSchema,
   copyWarnings,
   dailyMealsInputSchema,
   earliestCopyDate,
+  groceryDates,
+  groceryQuerySchema,
   localDate,
   planDateParamsSchema,
   planDates,
@@ -42,6 +45,8 @@ import {
   type CopyPlanResponse,
   type DailyMeal,
   type DailyMealsResponse,
+  type GroceryList,
+  type GroceryRecipeSource,
   type PlanDay,
   type PlanFlag,
   type PlanFlagUse,
@@ -54,7 +59,7 @@ import {
 } from "@blw/shared";
 import { notFound } from "../plugins/auth.js";
 import type { Database } from "../db/index.js";
-import { babies, foods, meals, plannedDays, plannedItems, plannedMeals, recipes, storageItems } from "../db/schema.js";
+import { babies, foods, meals, plannedDays, plannedItems, plannedMeals, recipeIngredients, recipes, storageItems } from "../db/schema.js";
 import {
   loadIngredientFoodIds,
   loadMeals,
@@ -410,6 +415,39 @@ async function hasPlannedFood(db: Queryable, userId: string): Promise<boolean> {
   return row !== undefined;
 }
 
+/** Ledger 1171: each recipe as it is now, for the grocery list: its
+ * ingredients by food name (the recipe page's order) and its extras. Two
+ * queries, however many recipes are planned. */
+async function loadGroceryRecipes(db: Queryable, recipeIds: string[]): Promise<Map<string, GroceryRecipeSource>> {
+  if (recipeIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      recipeId: recipeIngredients.recipeId,
+      quantityNote: recipeIngredients.quantityNote,
+      id: foods.id,
+      slug: foods.slug,
+      name: foods.name,
+      category: foods.category,
+      emoji: foods.emoji,
+    })
+    .from(recipeIngredients)
+    .innerJoin(foods, eq(recipeIngredients.foodId, foods.id))
+    .where(inArray(recipeIngredients.recipeId, recipeIds))
+    .orderBy(asc(foods.name));
+  const extras = await db.select({ id: recipes.id, extras: recipes.extraIngredients }).from(recipes).where(inArray(recipes.id, recipeIds));
+  return new Map(
+    extras.map((recipe) => [
+      recipe.id,
+      {
+        ingredients: rows
+          .filter((row) => row.recipeId === recipe.id)
+          .map((row) => ({ food: { id: row.id, slug: row.slug, name: row.name, category: row.category, emoji: row.emoji }, quantityNote: row.quantityNote })),
+        extras: recipe.extras ?? [],
+      },
+    ]),
+  );
+}
+
 async function loadDay(db: Queryable, babyId: string, date: string, flags?: Flags): Promise<PlanDay> {
   const [day] = (await loadPlan(db, babyId, date, date, flags)).days;
   if (!day) throw new Error("A plan day could not be read back");
@@ -540,6 +578,27 @@ export function registerPlanRoutes(app: FastifyInstance, db: Database): void {
     const plan = await loadPlan(db, params.data.babyId, from, to, flags);
     const accountHasPlannedFood = await hasPlannedFood(db, currentUserId(request));
     return reply.send({ today, ...plan, accountHasPlannedFood } satisfies PlanResponse);
+  });
+
+  // -----------------------------------------------------------------------
+  // GET /api/babies/:babyId/grocery?from (ledger 1171)
+  // -----------------------------------------------------------------------
+  // The grocery list for `from` (the caller's local today) and the 6 days
+  // after it: the plan GET's own checks, in its order, so another account's
+  // baby gets the same 404. Read-only; nothing is stored.
+  app.get("/api/babies/:babyId/grocery", { preHandler: app.requireAuth }, async (request, reply) => {
+    const params = babyIdRouteParamSchema.safeParse(request.params);
+    if (!params.success) return notFound(reply);
+    if (!(await ownsBaby(db, params.data.babyId, currentUserId(request)))) return notFound(reply);
+    const query = groceryQuerySchema.safeParse(request.query);
+    if (!query.success) return badRequest(reply, query.error.flatten());
+
+    const { from } = query.data;
+    const dates = groceryDates(from);
+    const { days } = await loadPlan(db, params.data.babyId, from, dates[dates.length - 1]!);
+    const recipeIds = days.flatMap((day) => day.meals.flatMap((meal) => meal.items.flatMap((item) => (item.kind === "recipe" ? [item.recipe.id] : []))));
+    const sources = await loadGroceryRecipes(db, [...new Set(recipeIds)]);
+    return reply.send(buildGroceryList(days, from, (id) => sources.get(id)) satisfies GroceryList);
   });
 
   // -----------------------------------------------------------------------
