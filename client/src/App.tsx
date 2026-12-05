@@ -14,6 +14,7 @@ import { PlateScreen } from "./features/plate/PlateScreen.js";
 import { mealEditHref } from "./features/plate/plate.js";
 import { PlanPage } from "./features/plan/PlanPage.js";
 import { DailyMealsPage } from "./features/plan/DailyMealsPage.js";
+import { GroceryPage } from "./features/grocery/GroceryPage.js";
 import { StoragePage } from "./pages/StoragePage.js";
 import { StorageAddPage } from "./pages/StorageAddPage.js";
 import { StorageEditPage } from "./pages/StorageEditPage.js";
@@ -160,6 +161,8 @@ export function App() {
         <Route path="/plan" element={<PlanPage />} />
         {/* Ledger 924: Daily meals is a page, pushed from the plan's header. */}
         <Route path="/plan/daily-meals" element={<DailyMealsPage />} />
+        {/* Ledger 1171: the grocery list, from the plan's week row. */}
+        <Route path="/plan/grocery" element={<GroceryPage />} />
         <Route path="/plan/:date/:slotId" element={<PlateScreen />} />
         <Route path="/storage" element={<StoragePage />} />
         <Route path="/storage/add" element={<StorageAddPage />} />

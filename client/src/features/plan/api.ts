@@ -4,6 +4,7 @@ import type {
   CopyPlanResponse,
   DailyMealsInput,
   DailyMealsResponse,
+  GroceryList,
   PlanDay,
   PlanResponse,
   ReorderPlanDayInput,
@@ -18,6 +19,11 @@ const base = (babyId: string) => `/api/babies/${encodeURIComponent(babyId)}`;
 export function fetchPlan(babyId: string, from: string, to: string, tz: string): Promise<PlanResponse> {
   const query = new URLSearchParams({ from, to, tz });
   return apiGet<PlanResponse>(`${base(babyId)}/plan?${query.toString()}`);
+}
+
+/** GET the grocery list (ledger 1171): the 7 days from `from`, the device's today. */
+export function fetchGrocery(babyId: string, from: string): Promise<GroceryList> {
+  return apiGet<GroceryList>(`${base(babyId)}/grocery?${new URLSearchParams({ from }).toString()}`);
 }
 
 /** PUT the Daily meals list; only days nothing was planned on follow it. */

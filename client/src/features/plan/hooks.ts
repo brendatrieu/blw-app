@@ -1,7 +1,7 @@
 import { keepPreviousData, useIsMutating, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import type { CopyPlanInput, DailyMealsInput, PlanDay, PlannedItemInput, PlannedMeal } from "@blw/shared";
-import { addPlannedMeal, copyPlan, fetchPlan, removePlannedMeal, reorderPlanDay, saveDailyMeals, servePlannedMeal, updatePlannedMeal } from "./api.js";
+import { addPlannedMeal, copyPlan, fetchGrocery, fetchPlan, removePlannedMeal, reorderPlanDay, saveDailyMeals, servePlannedMeal, updatePlannedMeal } from "./api.js";
 import { addDays, deviceTimeZone, planDaysAhead } from "./plan.js";
 import { useCelebration } from "../../components/ui/Celebration.js";
 import { ApiError } from "../../lib/api.js";
@@ -17,6 +17,8 @@ import {
 
 export const planKeys = {
   range: (babyId: string, from: string, to: string) => ["plan", babyId, from, to] as const,
+  /** Under "plan": restored offline like the plan, refetched by every plan write. */
+  grocery: (babyId: string, from: string) => ["plan", babyId, "grocery", from] as const,
 };
 
 const planQuery = (babyId: string | undefined, from: string, to: string) => ({
@@ -28,6 +30,15 @@ const planQuery = (babyId: string | undefined, from: string, to: string) => ({
 /** A baby's plan from `from` to `to`, flags as of the device's today. */
 export function usePlan(babyId: string | undefined, from: string, to: string) {
   return useQuery(planQuery(babyId, from, to));
+}
+
+/** Ledger 1171: the grocery list for the 7 days from `from` (the device's today), one request. */
+export function useGroceryList(babyId: string | undefined, from: string) {
+  return useQuery({
+    queryKey: planKeys.grocery(babyId ?? "", from),
+    queryFn: () => fetchGrocery(babyId!, from),
+    enabled: Boolean(babyId),
+  });
 }
 
 /** Several weeks at once, each named by its first day (the Copy sheet's selected days

@@ -391,6 +391,23 @@ describe("PlanPage (CD-Plan-Day)", () => {
     expect(findAll(tree, (el) => el.type === SkeletonList)).toHaveLength(1);
   });
 
+  it("the week row's Grocery list pill opens the list; under 360px wide only the cart shows, the name kept for screen readers (ledger 1171)", () => {
+    h.plan = { data: undefined, isLoading: true, isError: false, isFetching: true };
+    const tree = render();
+    // On the week row, beside the week arrows.
+    const weekRow = findAll(tree, (el) => Array.isArray(el.props.children) && el.props.children.some((child: El | null) => child?.props?.to === "/plan/grocery"))[0]!;
+    expect(byLabel(weekRow, "Next week")).toBeDefined();
+    const pill = findAll(weekRow.props.children, (el) => el.type === Link)[0]!;
+    expect(pill.props.to).toBe("/plan/grocery");
+    expect(pill.props.className).toBe(`${PLAN_PILL} ml-auto`);
+    const name = findAll(pill.props.children, (el) => el.type === "span")[0]!;
+    expect([text(name.props.children), name.props.className]).toEqual(["Grocery list", "max-[360px]:sr-only"]);
+    expect(text(pill.props.children)).toBe("Grocery list");
+    // No pill without a baby (the whole week row waits for one).
+    h.baby = { activeBaby: null, isLoading: false };
+    expect(findAll(render(), (el) => el.props.to === "/plan/grocery")).toEqual([]);
+  });
+
   it("says so when the plan can't load, and asks for a baby first when there is none", () => {
     h.plan = { data: undefined, isLoading: false, isError: true, isFetching: false };
     expect(text(render())).toContain("Couldn't load the plan.");
