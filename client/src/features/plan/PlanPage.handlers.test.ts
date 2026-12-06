@@ -192,6 +192,22 @@ describe("PlanPage (CD-Plan-Day)", () => {
     ]);
   });
 
+  it("‹ › into the week holding today land on today, not that weekday; other weeks keep the weekday (ledger 1173)", () => {
+    // Today is Wed Oct 14 (week Oct 11 – 17).
+    const step = (from: string | null, arrow: string) => {
+      h.search = new URLSearchParams(from ? { date: from } : {});
+      h.setSearch.length = 0;
+      click(byLabel(render(), arrow));
+      return h.setSearch[0];
+    };
+    // The owner's case: from next week's Sunday, ‹ was last Sunday (a past day).
+    expect(step("2026-10-18", "Previous week")).toEqual([{}, { replace: true }]);
+    expect(step("2026-10-24", "Previous week")).toEqual([{}, { replace: true }]);
+    expect(step(null, "Next week")).toEqual([{ date: "2026-10-21" }, { replace: true }]);
+    expect(step("2026-10-28", "Previous week")).toEqual([{ date: "2026-10-21" }, { replace: true }]);
+    expect(step("2026-10-04", "Next week")).toEqual([{}, { replace: true }]);
+  });
+
   it("keeps the day strip pinned under the app header: sticky in flow, between cards and header, the strip frosted like a bar (ledgers 951, 1079)", () => {
     const strip = findAll(render(), (el) => el.props.id === DAY_STRIP_ID)[0]!;
     const classes = String(strip.props.className).split(" ");

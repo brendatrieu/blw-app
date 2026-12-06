@@ -120,6 +120,12 @@ export function PlanPage() {
     if (typeof document !== "undefined") revealBelowStrip(document.getElementById(DAY_STRIP_ID));
     setSearchParams(date === today ? {} : { date }, { replace: true });
   };
+  // Ledger 1173: ‹ › keep the weekday, except that the week holding today
+  // lands on today itself (from next Sunday, ‹ was a past Sunday).
+  const stepWeek = (days: number) => {
+    const date = addDays(selected, days);
+    select(weekOf(date).includes(today) ? today : date);
+  };
   // After a Copy the same for "Copied", but only once the sheet has let go
   // of the page's scroll (its unlock runs before this effect); while it
   // holds it, select's own scroll does not move the page (measured).
@@ -172,13 +178,13 @@ export function PlanPage() {
           {/* CD-Plan-Day: 2px between the week row and the strip. */}
           <div className="-mb-1 flex items-center">
             <div className="-mx-2.5 flex items-center">
-              <button type="button" aria-label="Previous week" className={`${ICON_BUTTON_CLASSES} text-[var(--color-icon)]`} onClick={() => select(addDays(selected, -7))}>
+              <button type="button" aria-label="Previous week" className={`${ICON_BUTTON_CLASSES} text-[var(--color-icon)]`} onClick={() => stepWeek(-7)}>
                 <ChevronLeftGlyph />
               </button>
               <span aria-live="polite" className="text-[15px] font-bold whitespace-nowrap text-[var(--color-text)]">
                 {weekLabel(week)}
               </span>
-              <button type="button" aria-label="Next week" className={`${ICON_BUTTON_CLASSES} text-[var(--color-icon)]`} onClick={() => select(addDays(selected, 7))}>
+              <button type="button" aria-label="Next week" className={`${ICON_BUTTON_CLASSES} text-[var(--color-icon)]`} onClick={() => stepWeek(7)}>
                 <ChevronRightGlyph />
               </button>
             </div>
