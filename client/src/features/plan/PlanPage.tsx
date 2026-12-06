@@ -120,11 +120,11 @@ export function PlanPage() {
     if (typeof document !== "undefined") revealBelowStrip(document.getElementById(DAY_STRIP_ID));
     setSearchParams(date === today ? {} : { date }, { replace: true });
   };
-  // Ledger 1173: ‹ › keep the weekday, except that the week holding today
-  // lands on today itself (from next Sunday, ‹ was a past Sunday).
+  // Ledgers 1173, 1175: ‹ › land on that week's Sunday, except that the week
+  // holding today lands on today itself.
   const stepWeek = (days: number) => {
-    const date = addDays(selected, days);
-    select(weekOf(date).includes(today) ? today : date);
+    const next = weekOf(addDays(selected, days));
+    select(next.includes(today) ? today : next[0]!);
   };
   // After a Copy the same for "Copied", but only once the sheet has let go
   // of the page's scroll (its unlock runs before this effect); while it

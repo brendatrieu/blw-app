@@ -180,19 +180,19 @@ describe("PlanPage (CD-Plan-Day)", () => {
     expect(look(render())).toEqual(["", "", "", "ring current", "", "fill", ""]);
   });
 
-  it("‹ › move a week, keeping the weekday; a day button selects that day; all in place of the URL entry", () => {
+  it("‹ › move a week, to its Sunday (ledger 1175); a day button selects that day; all in place of the URL entry", () => {
     const tree = render();
     click(byLabel(tree, "Previous week"));
     click(byLabel(tree, "Next week"));
     click(dayButtons(tree)[4]);
     expect(h.setSearch).toEqual([
-      [{ date: "2026-10-07" }, { replace: true }],
-      [{ date: "2026-10-21" }, { replace: true }],
+      [{ date: "2026-10-04" }, { replace: true }],
+      [{ date: "2026-10-18" }, { replace: true }],
       [{ date: "2026-10-15" }, { replace: true }],
     ]);
   });
 
-  it("‹ › into the week holding today land on today, not that weekday; other weeks keep the weekday (ledger 1173)", () => {
+  it("‹ › land on that week's Sunday; the week holding today lands on today, no ?date (ledgers 1173, 1175)", () => {
     // Today is Wed Oct 14 (week Oct 11 – 17).
     const step = (from: string | null, arrow: string) => {
       h.search = new URLSearchParams(from ? { date: from } : {});
@@ -200,12 +200,15 @@ describe("PlanPage (CD-Plan-Day)", () => {
       click(byLabel(render(), arrow));
       return h.setSearch[0];
     };
-    // The owner's case: from next week's Sunday, ‹ was last Sunday (a past day).
-    expect(step("2026-10-18", "Previous week")).toEqual([{}, { replace: true }]);
-    expect(step("2026-10-24", "Previous week")).toEqual([{}, { replace: true }]);
-    expect(step(null, "Next week")).toEqual([{ date: "2026-10-21" }, { replace: true }]);
-    expect(step("2026-10-28", "Previous week")).toEqual([{ date: "2026-10-21" }, { replace: true }]);
+    expect(step(null, "Next week")).toEqual([{ date: "2026-10-18" }, { replace: true }]);
+    expect(step("2026-10-28", "Previous week")).toEqual([{ date: "2026-10-18" }, { replace: true }]);
+    expect(step("2026-10-22", "Previous week")).toEqual([{}, { replace: true }]);
     expect(step("2026-10-04", "Next week")).toEqual([{}, { replace: true }]);
+    expect(step("2026-10-10", "Next week")).toEqual([{}, { replace: true }]);
+    expect(step("2026-09-23", "Next week")).toEqual([{ date: "2026-09-27" }, { replace: true }]);
+    // Today is Sun Oct 11: this week's Sunday is today itself.
+    vi.setSystemTime(new Date("2026-10-11T15:00:00Z"));
+    expect(step("2026-10-21", "Previous week")).toEqual([{}, { replace: true }]);
   });
 
   it("keeps the day strip pinned under the app header: sticky in flow, between cards and header, the strip frosted like a bar (ledgers 951, 1079)", () => {
@@ -329,7 +332,7 @@ describe("PlanPage (CD-Plan-Day)", () => {
     click(byLabel(tree, "Next week"));
     click(byLabel(tree, "Previous week"));
     expect(h.setSearch).toEqual([
-      [{ date: "2026-10-28" }, { replace: true }],
+      [{ date: "2026-10-25" }, { replace: true }],
       [{}, { replace: true }],
     ]);
   });
