@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAILY_MEALS_MAX, DEFAULT_DAILY_MEALS, copyPlanInputSchema, type PlanDay, type PlannedMeal, type StorageItem } from "@blw/shared";
+import { DAILY_MEALS_MAX, DEFAULT_DAILY_MEALS, copyPlanInputSchema, upNextMode, type PlanDay, type PlannedMeal, type StorageItem } from "@blw/shared";
 import { NOTHING_COUNTS_MESSAGE } from "../plate/plate.js";
 import {
   NAME_REQUIRED,
@@ -423,9 +423,12 @@ describe("Up next (the plan card) on Home", () => {
   it("a saved day (ledger 927) pages through every meal, empty ones too, in order; the done page waits only for the meals with food", () => {
     const names = (pages: ReturnType<typeof todaysPlanPages>) => pages.map((page) => (typeof page === "string" ? page : page.name));
     expect(names(todaysPlanPages(day([meal(1), meal(2, { items: [] }), meal(3)])))).toEqual(["Meal 1", "Meal 2", "Meal 3"]);
-    expect(names(todaysPlanPages(day([meal(1, { items: [] }), meal(2, { items: [] })])))).toEqual(["Meal 1", "Meal 2"]);
-    // A saved day with no meals at all: the one empty page (ledger 948).
+    // Ledger 1177d: a saved day where no meal has food or is served is the one
+    // empty page (Plan today), not its empty meals; one with no meals too (948).
+    expect(todaysPlanPages(day([meal(1, { items: [] }), meal(2, { items: [] })]))).toEqual(["empty"]);
     expect(todaysPlanPages(day([]))).toEqual(["empty"]);
+    // A served meal (its plan since deleted) keeps the meals.
+    expect(names(todaysPlanPages(day([meal(1, { items: [], served }), meal(2, { items: [] })])))).toEqual(["Meal 1", "Meal 2"]);
     // Every meal with food served: done, though an empty one is unserved.
     expect(names(todaysPlanPages(day([meal(1, { served }), meal(2, { items: [] }), meal(3, { served })])))).toEqual([
       "Meal 1",
@@ -438,7 +441,7 @@ describe("Up next (the plan card) on Home", () => {
     expect(todaysPlanPages(day([meal(1, { items: [] })]))).not.toContain("done");
   });
 
-  it("a saved day opens as before while any meal has food (the next one with food); only an all-empty day opens on the next of them all (ledger 927)", () => {
+  it("a saved day opens as before while any meal with food is unserved (the next one with food); then on the next unserved empty meal, then done (ledger 927, 1177d)", () => {
     const empty = { items: [] };
     // Mixed: the empty 07:00 Meal 1 is not "next"; the next with food is.
     const mixed = todaysPlanPages(day([meal(1, { ...empty, time: "07:00" }), meal(2, { time: "07:30" }), meal(3, { ...empty }), meal(4, { time: "12:00" })]));
@@ -450,14 +453,24 @@ describe("Up next (the plan card) on Home", () => {
       const opened = mixed[todaysPlanIndex(mixed, null, now)];
       expect([now, typeof opened === "string" ? opened : opened!.slotId]).toEqual([now, (before[todaysPlanIndex(before, null, now)] as PlannedMeal).slotId]);
     }
-    // Every meal with food served: the done page, not an empty meal.
+    // Ledger 1177d (owner: breakfast served, lunch's plan deleted): every meal
+    // with food served opens on the next unserved empty meal (nextPlannedMeal
+    // over them), the done page staying last; nothing unserved left: done.
     const served1 = todaysPlanPages(day([meal(1, { served }), meal(2, empty)]));
-    expect(served1[todaysPlanIndex(served1, null, "08:00")]).toBe("done");
-    // All empty: nextPlannedMeal over every meal.
-    const allEmpty = todaysPlanPages(day([meal(1, { ...empty, time: "07:00" }), meal(2, { ...empty, time: "12:00" }), meal(3, empty)]));
-    expect(todaysPlanIndex(allEmpty, null, "06:00")).toBe(0);
-    expect(todaysPlanIndex(allEmpty, null, "09:01")).toBe(1);
-    expect(todaysPlanIndex(allEmpty, null, "14:01")).toBe(2);
+    expect(served1.at(-1)).toBe("done");
+    expect(served1[todaysPlanIndex(served1, null, "08:00")]).toMatchObject({ name: "Meal 2" });
+    const rest = todaysPlanPages(day([meal(1, { served, time: "07:00" }), meal(2, { ...empty, time: "12:00" }), meal(3, empty)]));
+    expect(todaysPlanIndex(rest, null, "09:01")).toBe(1);
+    expect(todaysPlanIndex(rest, null, "14:01")).toBe(2);
+    const allServed = todaysPlanPages(day([meal(1, { served }), meal(2, { ...empty, served })]));
+    expect(allServed[todaysPlanIndex(allServed, null, "08:00")]).toBe("done");
+    // Owner, then: breakfast's meal and plan deleted too, nothing planned or served: the empty page.
+    const nothing = todaysPlanPages(day([meal(1, empty), meal(2, empty)]));
+    expect([nothing, todaysPlanIndex(nothing, null, "08:00")]).toEqual([["empty"], 0]);
+    // That empty page is still the offer for a never-planned family (995), 948's line otherwise.
+    expect(upNextMode(nothing, false, false)).toBe("offer");
+    expect(upNextMode(nothing, true, false)).toBe("normal");
+    expect(upNextMode(served1, false, false)).toBe("normal");
   });
 
   it("the empty page (ledger 948) is the only page: it opens on it, and ‹ › go nowhere", () => {

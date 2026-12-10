@@ -205,9 +205,10 @@ export type ReorderPlanDayInput = z.input<typeof reorderPlanDayInputSchema>;
 
 /**
  * What a planned container may need the parent to know. Only an UNSERVED
- * item on today or later carries any.
+ * item carries any; a past day's too (ledger 1177b), except `may_run_out`.
  * - `may_run_out`: counting every unserved use from today on, across all of
- *   the account's babies, in plan order, this one goes past what is left.
+ *   the account's babies, in plan order, this one goes past what is left
+ *   (a past day's use spends nothing and never runs out).
  * - `container_gone`: marked finished or discarded in Storage (instead of
  *   `may_run_out`; Serve still refuses it). Its own wording, by status.
  * - `past_best_by`: the day is after the container's Best by date.
@@ -246,8 +247,9 @@ const byPlanOrder = (a: PlanFlagUse, b: PlanFlagUse) =>
 
 /**
  * Each counted use's flags, by planned item id (SPEC §3.4). `uses` should be
- * every container use of the account's plans, all babies, from `today` on;
- * past and served ones are skipped here anyway. A tracked container has
+ * every container use of the account's plans, all babies, from `today` on,
+ * plus any past day's the caller shows; served ones are skipped. A past
+ * use gets its date and gone flags but no running total. A tracked container has
  * `servingsLeft` left, an untracked one never runs out. A container marked
  * finished or discarded has ONLY `container_gone` (chair, VERIFY-p3-c1 #7):
  * once it is gone, how long it keeps is beside the point.
@@ -260,7 +262,7 @@ export function planFlags(
 ): Map<string, PlanFlag[]> {
   const flags = new Map<string, PlanFlag[]>();
   const planned = new Map<string, number>();
-  for (const use of uses.filter((entry) => !entry.served && entry.date >= today).sort(byPlanOrder)) {
+  for (const use of uses.filter((entry) => !entry.served).sort(byPlanOrder)) {
     const container = containers.get(use.storageItemId);
     if (!container) continue;
     if (container.status !== "active") {
@@ -268,7 +270,7 @@ export function planFlags(
       continue;
     }
     const list: PlanFlag[] = [];
-    if (container.servingsLeft !== null) {
+    if (container.servingsLeft !== null && use.date >= today) {
       const total = (planned.get(container.id) ?? 0) + use.servings;
       planned.set(container.id, total);
       if (total > container.servingsLeft) list.push({ kind: "may_run_out" });
@@ -445,8 +447,8 @@ const slotRefSchema = z.object({ date: planDateSchema, slotId: uuid });
  * target in turn, in ONE transaction; a target that already has items keeps
  * them or has them replaced, as the parent chose per meal, and a served
  * target is never touched. Targets are `earliestCopyDate(today)` or later
- * in `tz` (the past 7 days, ledger 936); past days carry no storage
- * warnings, since flags only count from today on. `dryRun`
+ * in `tz` (the past 7 days, ledger 936); a past day gets Best by, use
+ * within and gone warnings like any day, never "may run out" (1177b). `dryRun`
  * writes nothing and answers what the copy would do, with its warnings.
  */
 export const copyPlanInputSchema = z
@@ -508,14 +510,15 @@ export type CopyPlanResponse = z.infer<typeof copyPlanResponseSchema>;
 /**
  * The warnings of a copy, read off the flags of the plan as it stands WITH
  * the copies (`copied` = the new planned item ids). Running out counts every
- * use of the container; Best by and use within speak only of the copies,
- * since a copy takes its target's day and time.
+ * use of the container from `today` on; Best by and use within speak only of
+ * the copies, since a copy takes its target's day and time.
  */
 export function copyWarnings(
   uses: readonly PlanFlagUse[],
   flags: ReadonlyMap<string, readonly PlanFlag[]>,
   copied: ReadonlySet<string>,
   containers: ReadonlyMap<string, PlanFlagContainer>,
+  today: string,
 ): CopyWarning[] {
   const counted = uses.filter((use) => flags.has(use.id)).sort(byPlanOrder);
   const warnings: CopyWarning[] = [];
@@ -528,7 +531,7 @@ export function copyWarnings(
     if (container.status !== "active") warnings.push({ kind: "container_gone", storageItemId, status: container.status });
     const runsOut = first("may_run_out", false);
     if (runsOut && container.servingsLeft !== null) {
-      warnings.push({ kind: "may_run_out", storageItemId, servingsLeft: container.servingsLeft, plannedTimes: mine.length, date: runsOut });
+      warnings.push({ kind: "may_run_out", storageItemId, servingsLeft: container.servingsLeft, plannedTimes: mine.filter((use) => use.date >= today).length, date: runsOut });
     }
     const pastBestBy = first("past_best_by", true);
     if (pastBestBy) warnings.push({ kind: "past_best_by", storageItemId, date: pastBestBy });

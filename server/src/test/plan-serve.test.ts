@@ -190,6 +190,24 @@ describe("planning: flags, Copy, Serve, export (ledger 903, step 3.2)", () => {
       expect(flagsOf(await day("2026-11-02", "Europe/London"), "Lunch")).toEqual([[]]);
     });
 
+    it("ledger 1177b: a past day's unserved container gets its Best by and use within flags", async () => {
+      const prepared = "2026-10-20T19:00:00.000Z"; // cooked produce: keeps until the 22nd, 19:00 UTC
+      const pear = await container({ foodIds: [fx.pear.id], preparedAt: prepared, bestBy: "2026-10-26" });
+      const soup = await container({ foodIds: [fx.oats.id], preparedAt: prepared });
+      const item = (id: string): PlannedItemInput[] => [{ kind: "storage", storageItemId: id, servings: 1 }];
+      await planned("2026-10-26", LUNCH, item(pear)); // the Best by day itself is fine
+      await planned("2026-10-28", LUNCH, [...item(pear), ...item(soup)]);
+      await planned("2026-10-22", LUNCH, item(soup), babyId, "11:00"); // 18:00 UTC, inside the window
+      expect(flagsOf(await day("2026-10-26"), "Lunch")).toEqual([[]]);
+      expect(flagsOf(await day("2026-10-28"), "Lunch")).toEqual([[{ kind: "past_best_by" }], [{ kind: "past_use_within" }]]);
+      expect(flagsOf(await day("2026-10-22"), "Lunch")).toEqual([[]]);
+      // A range read flags its past days too.
+      const range = planResponseSchema.parse(
+        (await inject("GET", `/api/babies/${babyId}/plan?from=2026-10-25&to=2026-11-01&tz=${encodeURIComponent(TZ)}`)).json(),
+      );
+      expect(flagsOf(range.days.find((d) => d.date === "2026-10-28")!, "Lunch")).toEqual([[{ kind: "past_best_by" }], [{ kind: "past_use_within" }]]);
+    });
+
     it("a plain write's echo carries no flags (it sends no tz); the read does", async () => {
       const box = await container({ foodIds: [fx.egg.id], servingsTotal: 1 });
       const echo = await planned("2026-11-01", LUNCH, [{ kind: "storage", storageItemId: box, servings: 2 }]);
@@ -286,7 +304,7 @@ describe("planning: flags, Copy, Serve, export (ledger 903, step 3.2)", () => {
       expect(source.items).toHaveLength(2);
     });
 
-    it("also copies to the past 7 days, in the baby's zone, keeping or replacing as asked, with no storage warnings for those days (ledger 936)", async () => {
+    it("also copies to the past 7 days, in the baby's zone, keeping or replacing as asked; a past day never runs out (ledger 936, 1177b)", async () => {
       // Containers that would warn on a day from today on: one serving (planned
       // more than once), a Best by of 1 November, one finished.
       const two = await container({ recipeId: fx.porridge.id, servingsTotal: 1, location: "freezer" });
@@ -307,14 +325,16 @@ describe("planning: flags, Copy, Serve, export (ledger 903, step 3.2)", () => {
       const from = { date: "2026-11-01", slotId: source.slotId };
       const dry = await copy({ source: from, targets: past, dryRun: true });
       expect(dry.statusCode, dry.body).toBe(200);
-      expect(copyPlanResponseSchema.parse(dry.json())).toMatchObject({ filled: 2, skipped: [{ date: "2026-10-30", reason: "kept" }], warnings: [] });
+      // Past copies spend no servings and sit before the Best by: only the gone line (1177b).
+      const goneOnly = [{ kind: "container_gone", storageItemId: gone, status: "finished" }];
+      expect(copyPlanResponseSchema.parse(dry.json())).toMatchObject({ filled: 2, skipped: [{ date: "2026-10-30", reason: "kept" }], warnings: goneOnly });
       const real = copyPlanResponseSchema.parse((await copy({ source: from, targets: past })).json());
-      expect(real).toMatchObject({ filled: 2, warnings: [] });
+      expect(real).toMatchObject({ filled: 2, warnings: goneOnly });
       const boxes = (d: PlanDay, name: string) => slotOf(d, name).items.map((item) => (item.kind === "storage" ? item.container.id : item.kind));
       expect(boxes(await day("2026-10-24"), "Lunch")).toEqual([two, pear, gone]);
       expect(boxes(await day("2026-10-30"), "Breakfast")).toEqual(["food"]);
       expect(boxes(await day("2026-10-29"), "Breakfast")).toEqual([two, pear, gone]);
-      expect(flagsOf(await day("2026-10-24"), "Lunch")).toEqual([[], [], []]);
+      expect(flagsOf(await day("2026-10-24"), "Lunch")).toEqual([[], [], [{ kind: "container_gone", status: "finished" }]]);
       // A copy to a past day AND a later one warns for the later one only.
       const mixed = copyPlanResponseSchema.parse(
         (await copy({ source: from, targets: [{ date: "2026-10-28", slotId: DINNER, onClash: "keep" }, { date: "2026-11-02", slotId: DINNER, onClash: "keep" }], dryRun: true })).json(),

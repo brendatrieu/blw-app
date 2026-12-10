@@ -94,10 +94,12 @@ describe("DashboardPage with a meal plan", () => {
     expect(html.replace(card, "")).toBe(before);
   });
 
-  it("a saved day with nothing on it yet shows the Up next plan card with Plan this meal (ledger 927)", () => {
+  it("a saved day with nothing planned or served yet is Up next's Nothing planned for today with Plan today, not its empty meals (ledger 1177d, was 927)", () => {
     const html = home(day([]));
     expect(html).toContain(">Up next</h2>");
-    expect(html).toContain(">Plan this meal</a>");
+    expect(html).toContain(">Nothing planned for today.</p>");
+    expect(html).toMatch(new RegExp(`href="/plan\\?date=${today}"[^>]*>Plan today</a>`));
+    expect(html).not.toContain(">Plan this meal</a>");
     expect(html).not.toContain('aria-label="Serve Breakfast"');
   });
 });

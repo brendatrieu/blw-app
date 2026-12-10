@@ -238,10 +238,13 @@ async function writePlannedItems(tx: Transaction, userId: string, plannedMealId:
 }
 
 /**
- * The flags of every planned container use the caller has from `today` on,
+ * The flags of every planned container use the caller has from `since` on,
  * across ALL their babies, since containers are per account (SPEC §3.4).
+ * `since` is today, or the first past day the answer shows (ledger 1177b: a
+ * past day gets its date flags; its uses spend nothing, so earlier ones
+ * change no flag and stay unread).
  */
-async function loadFlags(db: Queryable, userId: string, today: string, timeZone: string) {
+async function loadFlags(db: Queryable, userId: string, today: string, timeZone: string, since = today) {
   const rows = await db
     .select({
       id: plannedItems.id,
@@ -259,7 +262,7 @@ async function loadFlags(db: Queryable, userId: string, today: string, timeZone:
       and(
         eq(babies.userId, userId),
         isNull(plannedMeals.servedMealId),
-        gte(plannedMeals.date, today),
+        gte(plannedMeals.date, since < today ? since : today),
         isNotNull(plannedItems.storageItemId),
       ),
     );
@@ -279,7 +282,7 @@ async function loadFlags(db: Queryable, userId: string, today: string, timeZone:
 type Flags = ReadonlyMap<string, readonly PlanFlag[]>;
 
 /** Each planned meal's items, hydrated, in plan order. With `flags`, every
- * container carries its own (none on a past or served meal). */
+ * container carries its own (none on a served meal; a past one has no "may run out"). */
 async function loadPlannedItems(db: Queryable, plannedMealIds: string[], flags?: Flags): Promise<Map<string, PlannedItem[]>> {
   if (plannedMealIds.length === 0) return new Map();
   const rows = await db
@@ -574,7 +577,7 @@ export function registerPlanRoutes(app: FastifyInstance, db: Database): void {
 
     const { from, to, tz } = query.data;
     const today = localDate(new Date(), tz);
-    const { flags } = await loadFlags(db, currentUserId(request), today, tz);
+    const { flags } = await loadFlags(db, currentUserId(request), today, tz, from);
     const plan = await loadPlan(db, params.data.babyId, from, to, flags);
     const accountHasPlannedFood = await hasPlannedFood(db, currentUserId(request));
     return reply.send({ today, ...plan, accountHasPlannedFood } satisfies PlanResponse);
@@ -744,8 +747,8 @@ export function registerPlanRoutes(app: FastifyInstance, db: Database): void {
     const { source, targets, dryRun = false, tz } = body.data;
     const userId = currentUserId(request);
     const today = localDate(new Date(), tz);
-    // Ledger 936: the past 7 days too. Their copies get no storage warnings:
-    // loadFlags (and so copyWarnings) only counts uses from today on.
+    // Ledger 936: the past 7 days too. Their copies get the date and gone
+    // warnings, never "may run out" (1177b).
     if (targets.some((target) => target.date < earliestCopyDate(today))) {
       return badRequest(reply, { targets: "Copy to the past 7 days, today or a later day" });
     }
@@ -792,7 +795,7 @@ export function registerPlanRoutes(app: FastifyInstance, db: Database): void {
         filled += 1;
       }
 
-      const { uses, containers, flags } = await loadFlags(tx, userId, today, tz);
+      const { uses, containers, flags } = await loadFlags(tx, userId, today, tz, earliestCopyDate(today));
       const days: PlanDay[] = [];
       if (!dryRun) {
         for (const date of [...new Set(targets.map((target) => target.date))].sort()) days.push(await loadDay(tx, babyId, date, flags));
@@ -808,7 +811,7 @@ export function registerPlanRoutes(app: FastifyInstance, db: Database): void {
               .from(foods)
               .where(and(inArray(foods.id, sourceFoodIds), isNotNull(foods.deletedAt)));
       const warnings: CopyPlanResponse["warnings"] = [
-        ...copyWarnings(uses, flags, copied, containers),
+        ...copyWarnings(uses, flags, copied, containers, today),
         ...deleted.map((row) => ({ kind: "food_deleted" as const, foodId: row.id })),
       ];
       answer = { filled, skipped, warnings, days };

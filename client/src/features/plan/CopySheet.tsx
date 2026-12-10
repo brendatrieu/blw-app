@@ -55,7 +55,7 @@ export interface CopySheetProps {
  * asks Keep it / Replace it (Keep it first); with two or more, the pinned
  * footer answers them all at once. A calm box says what may run out, pass
  * its Best by or not keep, from the server's dry run; nothing in it blocks
- * Copy (a past day has none: flags count from today on). The past 7 days
+ * Copy (a past day's are Best by, use within and gone only, 1177b). The past 7 days
  * take a copy too (ledger 936; the week where they start says "You can copy
  * up to 7 days back.", 956); further back is Log meal's. Served meals
  * and the meal itself can't take the copy. The form

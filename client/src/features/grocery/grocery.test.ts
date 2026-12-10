@@ -88,6 +88,9 @@ describe("tick lifetime", () => {
     const ticks = { [KEYS[0]!]: NOW - TICK_DAYS * DAY + 1, [KEYS[1]!]: NOW - TICK_DAYS * DAY, [KEYS[2]!]: NOW };
     expect(keepTicks(ticks, KEYS, NOW)).toEqual({ [KEYS[0]!]: NOW - TICK_DAYS * DAY + 1, [KEYS[2]!]: NOW });
   });
+  it("ledger 1177g: 7 days, literally: a tick 6.5 days old stays, 7.5 days old is gone", () => {
+    expect(keepTicks({ [KEYS[0]!]: NOW - 6.5 * DAY, [KEYS[1]!]: NOW - 7.5 * DAY }, KEYS, NOW)).toEqual({ [KEYS[0]!]: NOW - 6.5 * DAY });
+  });
   it("a tick goes when its row leaves the list (served or unplanned), even a fresh one", () => {
     expect(keepTicks({ "gone/food:x": NOW, [KEYS[5]!]: NOW }, KEYS, NOW)).toEqual({ [KEYS[5]!]: NOW });
     expect(keepTicks({ [KEYS[5]!]: NOW }, [], NOW)).toEqual({});

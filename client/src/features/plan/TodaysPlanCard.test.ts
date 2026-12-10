@@ -221,9 +221,11 @@ describe("TodaysPlanCard (render)", () => {
 
   it("a saved day's meal with no food: its name and time, Nothing planned yet, and Plan this meal to its Plan a meal; no Serve (ledger 927)", () => {
     const EMPTY_BREAKFAST: PlannedMeal = { ...BREAKFAST, items: [] };
-    h.plan = { data: plan([EMPTY_BREAKFAST, SNACK]) };
+    // Ledger 1177d: the meal with food (Lunch) served, so it opens on the next
+    // unserved empty meal (Breakfast, 07:30, at 07:10). (All empty and none
+    // served is the empty page, pinned below.)
+    h.plan = { data: plan([EMPTY_BREAKFAST, { ...LUNCH, served: SERVED }, SNACK]) };
     let out = shownSlide(card());
-    // All empty: opens on the next of them all (Breakfast, 07:30, at 07:10).
     expect(out).toContain(">Breakfast</span>");
     expect(out).toContain(">7:30 AM</span>");
     expect(out).toContain(">Nothing planned yet</p>");
@@ -332,10 +334,19 @@ describe("TodaysPlan (handlers)", () => {
       expect([meal.name, serve.length, planIt.length]).toEqual([meal.name, meal.items.length > 0 ? 1 : 0, meal.items.length > 0 ? 0 : 1]);
       if (planIt.length) expect(text(planIt[0])).toBe("Plan this meal");
     }
-    // Breakfast (the one with food) served: the done page follows, and the card opens on it.
+    // Breakfast (the one with food) served: the done page follows, but the card
+    // opens on the unserved empty Lunch, Plan this meal (ledger 1177d).
     const served = [SNACK, { ...BREAKFAST, served: SERVED }, { ...LUNCH, items: [] }];
     expect(pages(served).at(-1)).toBe("done");
-    expect(text(pageOf(served, null))).toContain("Everything planned for today is served.");
+    expect(text(pageOf(served, null))).toContain("Nothing planned yet");
+    expect(all(pageOf(served, null), (el) => el.props.to === `/plan/${TODAY}/${LUNCH.slotId}`)).toHaveLength(1);
+    // Every meal served: the card opens on the done page.
+    const allServed = [{ ...BREAKFAST, served: SERVED }, { ...LUNCH, served: SERVED }];
+    expect(text(pageOf(allServed, null))).toContain("Everything planned for today is served.");
+    // Ledger 1177d: a saved day of empty meals only is "Nothing planned for today." with Plan today.
+    const blank = [{ ...BREAKFAST, items: [] }, { ...LUNCH, items: [] }];
+    expect(pages(blank)).toEqual(["empty"]);
+    expect(text(pageOf(blank, null))).toContain("Nothing planned for today.");
   });
 
   it("loads on the time-based page: the track is put there at once, and that scroll picks nothing (ledger 1142a)", () => {

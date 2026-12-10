@@ -202,8 +202,8 @@ export interface PlanWhen {
  * card's own (`planFlagLine`), so it shows before Save and on reopening:
  * the gone line (`goneLine`), else Best by or use within from `planFlags`
  * for the meal's day and time as the form has them. "May run out" needs the
- * other days' plans, so it stays the saved card's. A past day gets no
- * freshness line (`planFlags` counts from today). A warning only: it never
+ * other days' plans, so it stays the saved card's. A past day gets its
+ * freshness line too (ledger 1177b). A warning only: it never
  * holds the save (parents decide).
  */
 export function planningFlagLine(entry: ContainerEntry, when: PlanWhen | undefined): string | null {

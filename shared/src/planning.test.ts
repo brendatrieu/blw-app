@@ -334,15 +334,32 @@ describe("planFlags (SPEC §3.4)", () => {
     expect(planFlags([lunch], new Map([[soup.id, soup]]), TODAY, "Europe/London").get(lunch.id)).toEqual([]);
   });
 
-  it("past and served meals carry no flags and use no servings", () => {
+  it("served meals carry no flags; a past day's use uses no servings and never runs out", () => {
     const last = box(1, { servingsLeft: 1, expiresAt: "2026-01-01T00:00:00.000Z" });
-    const yesterday = use(last.id, "2026-10-30");
+    const yesterday = use(last.id, "2026-10-30", { servings: 5 });
     const served = use(last.id, "2026-10-31", { served: true });
     const today = use(last.id, "2026-10-31");
     const flags = run([yesterday, served, today], [last]);
-    expect(flags.has(yesterday.id)).toBe(false);
+    expect(kinds(flags, yesterday)).toEqual(["past_use_within"]);
     expect(flags.has(served.id)).toBe(false);
     expect(kinds(flags, today)).toEqual(["past_use_within"]);
+  });
+
+  it("ledger 1177b: a past day gets Best by, use within and gone flags like any day", () => {
+    const pear = box(1, { bestBy: "2026-10-20" });
+    const soup = box(2, { expiresAt: "2026-10-25T12:00:00.000Z" });
+    const gone = box(3, { status: "finished", servingsLeft: 0, bestBy: "2026-10-01" });
+    const afterBestBy = use(pear.id, "2026-10-21");
+    const onBestBy = use(pear.id, "2026-10-20");
+    const kept = use(soup.id, "2026-10-25"); // 00:00 LA = 07:00 UTC, inside the window
+    const notKept = use(soup.id, "2026-10-26");
+    const goneUse = use(gone.id, "2026-10-29");
+    const flags = run([afterBestBy, onBestBy, kept, notKept, goneUse], [pear, soup, gone]);
+    expect(kinds(flags, afterBestBy)).toEqual(["past_best_by"]);
+    expect(kinds(flags, onBestBy)).toEqual([]);
+    expect(kinds(flags, kept)).toEqual([]);
+    expect(kinds(flags, notKept)).toEqual(["past_use_within"]);
+    expect(kinds(flags, goneUse)).toEqual(["container_gone"]);
   });
 });
 
@@ -377,7 +394,7 @@ describe("Copy to… (SPEC §3.3)", () => {
     ]);
     const flags = planFlags(uses, containers, "2026-10-31", "UTC");
     // 11 was already planned; 12, 13, 14 and 15 are the copies.
-    const warnings = copyWarnings(uses, flags, new Set([id(12), id(13), id(14), id(15)]), containers);
+    const warnings = copyWarnings(uses, flags, new Set([id(12), id(13), id(14), id(15)]), containers, "2026-10-31");
     expect(warnings).toEqual([
       { kind: "may_run_out", storageItemId: id(1), servingsLeft: 2, plannedTimes: 4, date: "2026-11-03" },
       { kind: "past_best_by", storageItemId: id(1), date: "2026-11-03" },
@@ -385,12 +402,29 @@ describe("Copy to… (SPEC §3.3)", () => {
       { kind: "container_gone", storageItemId: id(2), status: "finished" },
     ]);
     // No copy of a container, no warning about it.
-    expect(copyWarnings(uses, flags, new Set([id(15)]), containers).map((w) => w.storageItemId)).toEqual([id(2)]);
+    expect(copyWarnings(uses, flags, new Set([id(15)]), containers, "2026-10-31").map((w) => w.storageItemId)).toEqual([id(2)]);
     // Only 12 (the 4th) is a copy: running out still counts the 3rd, which
     // was planned already, but Best by speaks of the copy's day only.
-    expect(copyWarnings(uses, flags, new Set([id(12)]), containers)).toEqual([
+    expect(copyWarnings(uses, flags, new Set([id(12)]), containers, "2026-10-31")).toEqual([
       { kind: "may_run_out", storageItemId: id(1), servingsLeft: 2, plannedTimes: 4, date: "2026-11-03" },
       { kind: "past_best_by", storageItemId: id(1), date: "2026-11-04" },
+    ]);
+  });
+
+  it("ledger 1177b: a copy to a past day warns of its Best by; running out counts from today only", () => {
+    const uses: PlanFlagUse[] = [
+      { id: id(21), date: "2026-10-28", time: null, mealPosition: 0, position: 0, served: false, storageItemId: id(1), servings: 3 },
+      { id: id(22), date: "2026-11-01", time: null, mealPosition: 0, position: 0, served: false, storageItemId: id(1), servings: 1 },
+      { id: id(23), date: "2026-11-02", time: null, mealPosition: 0, position: 0, served: false, storageItemId: id(1), servings: 1 },
+    ];
+    const containers = new Map<string, PlanFlagContainer>([
+      [id(1), { id: id(1), status: "active", servingsLeft: 1, bestBy: "2026-10-27", expiresAt: "2027-01-01T00:00:00.000Z" }],
+    ]);
+    const flags = planFlags(uses, containers, "2026-10-31", "UTC");
+    expect(copyWarnings(uses, flags, new Set([id(21)]), containers, "2026-10-31")).toEqual([
+      // The past use (3 servings) spends nothing: 22 fits, 23 runs out; planned twice from today.
+      { kind: "may_run_out", storageItemId: id(1), servingsLeft: 1, plannedTimes: 2, date: "2026-11-02" },
+      { kind: "past_best_by", storageItemId: id(1), date: "2026-10-28" },
     ]);
   });
 });

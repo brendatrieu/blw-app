@@ -116,6 +116,13 @@ describe("grocery list (ledger 1171)", () => {
     const asGrocery = await grocery(TODAY, babyId, stranger);
     expect([asGrocery.statusCode, asGrocery.json()]).toEqual([asPlan.statusCode, asPlan.json()]);
     expect(asGrocery.statusCode).toBe(404);
+    // Ledger 1177g: a stranger's baby with a bad date is still 404 (ownership
+    // first, as the plan GET), never a 400 that says the baby exists.
+    for (const from of [null, "2026-02-30", "9999-12-31"]) {
+      const badPlan = await inject("GET", `/api/babies/${babyId}/plan?${from ? `from=${from}&` : ""}to=${TODAY}&tz=${encodeURIComponent(TZ)}`, undefined, stranger);
+      const badGrocery = await grocery(from, babyId, stranger);
+      expect([String(from), badGrocery.statusCode, badGrocery.json()]).toEqual([String(from), 404, badPlan.json()]);
+    }
     expect((await grocery(TODAY, MISSING)).statusCode).toBe(404);
     expect((await grocery(TODAY, "not-a-uuid")).statusCode).toBe(404);
     expect((await grocery(TODAY, babyId, null)).statusCode).toBe(401);

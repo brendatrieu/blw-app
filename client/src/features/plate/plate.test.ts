@@ -810,11 +810,14 @@ describe("Plan a meal's flag line under a container (ledger 971)", () => {
     expect(planningFlagLine(tub, when("2026-11-14", "05:00"))).toBe("May not keep until this day.");
   });
 
-  it("a gone container says only its gone line, on any day; a past day gets no freshness line", () => {
+  it("a gone container says only its gone line, on any day; a past day gets its freshness line (ledger 1177b)", () => {
     const gone = containerEntry({ ...CONTAINER, bestBy: "2026-11-01", status: "discarded" });
     expect(planningFlagLine(gone, when("2026-11-20"))).toBe("Marked discarded in Storage.");
     expect(planningFlagLine(gone, when("2026-11-02"))).toBe("Marked discarded in Storage.");
-    expect(planningFlagLine(containerEntry({ ...CONTAINER, bestBy: "2026-11-01" }), when("2026-11-05"))).toBeNull();
+    // Today is the 12th: the 5th is past, and past the 1st's Best by.
+    expect(planningFlagLine(containerEntry({ ...CONTAINER, bestBy: "2026-11-01" }), when("2026-11-05"))).toBe("Past the Best by date on this day.");
+    expect(planningFlagLine(containerEntry({ ...CONTAINER, bestBy: "2026-11-01" }), when("2026-11-01"))).toBeNull();
+    expect(planningFlagLine(tub, when("2026-11-15", null, "2026-11-20"))).toBe("May not keep until this day.");
   });
 
   it("never says may run out (it needs the other days' plans), and nothing without a day or a container", () => {

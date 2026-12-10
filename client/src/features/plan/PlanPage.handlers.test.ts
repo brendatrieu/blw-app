@@ -422,6 +422,11 @@ describe("PlanPage (CD-Plan-Day)", () => {
     const name = findAll(pill.props.children, (el) => el.type === "span")[0]!;
     expect([text(name.props.children), name.props.className]).toEqual(["Grocery list", "max-[360px]:sr-only"]);
     expect(text(pill.props.children)).toBe("Grocery list");
+    // Ledger 1177g: the cart icon comes first and always shows (no sr-only class), hidden from screen readers.
+    const [icon] = pill.props.children as El[];
+    const svg = (icon!.type as (props: object) => El)({});
+    expect([svg.type, svg.props["aria-hidden"], svg.props.className]).toEqual(["svg", "true", undefined]);
+    expect(findAll(svg, (el) => el.type === "circle")).toHaveLength(2); // the cart's two wheels
     // No pill without a baby (the whole week row waits for one).
     h.baby = { activeBaby: null, isLoading: false };
     expect(findAll(render(), (el) => el.props.to === "/plan/grocery")).toEqual([]);

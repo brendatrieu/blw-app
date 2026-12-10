@@ -39,9 +39,10 @@ function CheckGlyph({ size }: { size: number }) {
  * "Up next" on Home (SPEC §5, CD-Home-Today; titled "Today's plan" until
  * ledger 945, when Home's old Up next became Reminders), once today's plan
  * has loaded. With nothing planned today (a day that only follows Daily
- * meals, or a saved day with no meals) it is one page: "Nothing planned for
+ * meals, or a saved day with no meals or only empty unserved ones, 1177d) it is one page: "Nothing planned for
  * today." and Plan today, the Meal Plan on today (ledger 948, for every
- * family for now; an opt-in is parked, 949). It opens on the next meal (`nextPlannedMeal`);
+ * family for now; an opt-in is parked, 949). It opens on the next meal (`nextPlannedMeal`),
+ * once those with food are served the next empty one (1177d);
  * ‹ › page through today's meals. On a saved day an empty meal says "Nothing
  * planned yet" with Plan this meal, its Plan a meal screen (ledger 927). Serve is the one tap; once served, the card stays on that
  * meal with "Served {time}", each served item with its stars (a tap rates

@@ -451,15 +451,16 @@ export type TodayPage = PlannedMeal | "done" | "empty";
 /** The card's pages, in the parent's order: today's meals with something
  * planned; on a saved day (`planned`), every meal, an empty one offering
  * Plan this meal (ledger 927). Then, once every meal with food is served,
- * the done page. A loaded day with none of those (it only follows Daily
- * meals, or is saved with no meals at all) is the one empty page, Plan
- * today (ledger 948). No day (the plan not loaded, failed, or an older
- * server without days): no pages, so no card. */
+ * the done page. A loaded day where no meal has food or is served (it only
+ * follows Daily meals, is saved with only empty meals, ledger 1177d, or
+ * with none at all) is the one empty page, Plan today (ledger 948). No day
+ * (the plan not loaded, failed, or an older server without days): no
+ * pages, so no card. */
 export function todaysPlanPages(day: PlanDay | undefined): TodayPage[] {
   if (!day) return [];
   const food = day.meals.filter((meal) => meal.items.length > 0);
   const meals = day.planned ? day.meals : food;
-  if (meals.length === 0) return ["empty"];
+  if (meals.length === 0 || !day.meals.some((meal) => meal.items.length > 0 || meal.served)) return ["empty"];
   return food.length > 0 && food.every((meal) => meal.served) ? [...meals, "done"] : meals;
 }
 
@@ -468,16 +469,17 @@ export const todaysPlanKey = (page: TodayPage): string => (typeof page === "stri
 
 /**
  * Which page shows: the one the parent paged to (or just served) while it is
- * still there; else the next meal with food (`nextPlannedMeal`, chair §4.3),
- * or, when no meal has food, the next of them all (ledger 927); else, all
- * served, the done page (or the empty page, then the only one). `nowLocal` is the wall clock, `HH:MM`.
+ * still there; else the next meal with food (`nextPlannedMeal`, chair §4.3);
+ * else, every meal with food served (or none has food), the next unserved
+ * empty meal, Plan this meal (ledger 927, 1177d); else the done page (or the
+ * empty page, then the only one). `nowLocal` is the wall clock, `HH:MM`.
  */
 export function todaysPlanIndex(pages: readonly TodayPage[], picked: string | null, nowLocal: string): number {
   const at = picked === null ? -1 : pages.findIndex((page) => todaysPlanKey(page) === picked);
   if (at >= 0) return at;
   const meals = pages.filter((page): page is PlannedMeal => typeof page !== "string");
   const food = meals.filter((meal) => meal.items.length > 0);
-  const next = nextPlannedMeal(food.length > 0 ? food : meals, nowLocal);
+  const next = nextPlannedMeal(food, nowLocal) ?? nextPlannedMeal(meals, nowLocal);
   return next ? pages.indexOf(next) : pages.length - 1;
 }
 
