@@ -358,7 +358,7 @@ describe("a container", () => {
     const out = html(entry);
     expect(out).toContain(">Fridge · 0 of 6 left</p>");
     expect(out).toMatch(
-      /<p class="mt-2 ml-\[52px\] flex gap-2 rounded-\[10px\] bg-\[var\(--color-caution-soft\)\] [^"]*text-\[var\(--color-caution-soft-text\)\]"><svg aria-hidden="true"[^>]*>.*<\/svg>None left\. Add a new batch or remove it\.<\/p>/,
+      /<p class="mt-2 flex gap-2 rounded-\[10px\] bg-\[var\(--color-caution-soft\)\] [^"]*text-\[var\(--color-caution-soft-text\)\]"><svg aria-hidden="true"[^>]*>.*<\/svg>None left\. Add a new batch or remove it\.<\/p>/,
     );
     expect(out).not.toContain("Servings:");
     expect(out).not.toContain('role="radiogroup"');
@@ -388,6 +388,10 @@ describe("a container", () => {
     const onAddToStorage = (picked: unknown) => asked.push(picked);
     const out = html(entry, false, { onAddToStorage });
     expect(out).toMatch(/None left\. Add a new batch or remove it\.<\/p><button[^>]*aria-label="Add to storage: Broccoli Cheese Egg Muffins"[^>]*>Add to storage<\/button>/);
+    // Ledger 1177a: at the row's left edge under the food icon, like its warning.
+    const button = out.match(/<button[^>]*aria-label="Add to storage: [^"]*"[^>]*>/)?.[0] ?? "";
+    expect(button).toContain("mt-2 mb-1");
+    expect(button).not.toMatch(/\bml-/);
     expect(out).toContain("bg-[var(--color-success)]");
     click(byLabel(tree(entry, false, { onAddToStorage }), "Add to storage: Broccoli Cheese Egg Muffins"));
     expect(asked).toEqual([entry]);
@@ -459,7 +463,7 @@ describe("planning (Plan a meal, CD-Plan-Meal)", () => {
     const when = { date: "2026-11-20", time: null, today: "2026-11-12", timeZone: "UTC" };
     const late = html(containerEntry({ ...MUFFINS, bestBy: "2026-11-19" }), true, { planWhen: when });
     expect(late).toContain(">Fridge · 6 of 6 left</p>");
-    expect(late).toMatch(/<p class="mt-2 ml-\[52px\] flex gap-2 rounded-\[10px\] bg-\[var\(--color-caution-soft\)\][^"]*"><svg[^]*?<\/svg>Past the Best by date on this day\.<\/p>/);
+    expect(late).toMatch(/<p class="mt-2 flex gap-2 rounded-\[10px\] bg-\[var\(--color-caution-soft\)\][^"]*"><svg[^]*?<\/svg>Past the Best by date on this day\.<\/p>/);
     expect(html(containerEntry({ ...MUFFINS, bestBy: "2026-11-20" }), true, { planWhen: when })).not.toContain("Past the Best by");
     // Only Plan a meal: the same container being served says nothing of it.
     expect(html(containerEntry({ ...MUFFINS, bestBy: "2026-11-19" }), false, { planWhen: when })).not.toContain("Past the Best by");

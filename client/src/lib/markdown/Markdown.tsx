@@ -79,7 +79,7 @@ const components: Components = {
         src={dark && typeof matchMedia === "function" && matchMedia(media).matches ? dark : src}
         alt={alt}
         loading="eager"
-        className="block w-full max-w-[390px] rounded-lg border border-[var(--color-border)]"
+        className="block w-full max-w-[390px] rounded-lg border border-[var(--color-divider)]"
       />
     );
     if (!dark) return image;

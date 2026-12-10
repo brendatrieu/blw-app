@@ -381,18 +381,19 @@ describe("Daily meals (CD-Daily-Meals)", () => {
         children: [0, 1, 2, 3].map((index) => ({ getBoundingClientRect: () => ({ top: 100 + index * 52, bottom: 152 + index * 52 }) })),
       };
       (label(render(), "Move Breakfast").props.onPointerDown as (event: unknown) => void)({ button: 0 });
-      // While dragged it lifts (910): the shadow token and a slight scale.
-      expect(String(rows(render())[0]!.props.className)).toContain("scale-[1.03]");
-      expect(String(rows(render())[0]!.props.className)).toContain("shadow-[var(--shadow-lg)]");
-      expect(rows(render()).slice(1).map((row) => String(row.props.className).includes("scale-[1.03]"))).toEqual([false, false, false]);
+      // While dragged it lifts (910, 1177c): the lift fill and shadow tokens and
+      // a slight scale, which reduced motion drops.
+      const lifted = String(rows(render())[0]!.props.className).split(" ");
+      expect(lifted).toEqual(expect.arrayContaining(["scale-[1.04]", "motion-reduce:scale-100", "bg-[var(--color-lift)]", "shadow-[var(--shadow-lift)]"]));
+      expect(rows(render()).slice(1).map((row) => String(row.props.className).includes("scale-[1.04]"))).toEqual([false, false, false]);
       listeners.get("pointermove")!({ clientY: 230 });
       expect(names(render())).toEqual(["Lunch", "Dinner", "Breakfast", "Snack"]);
       listeners.get("pointermove")!({ clientY: 10 });
       expect(names(render())).toEqual(["Breakfast", "Lunch", "Dinner", "Snack"]);
       listeners.get("pointerup")!({});
       expect([...listeners.keys()]).toEqual([]);
-      expect(String(rows(render())[0]!.props.className)).not.toContain("scale-[1.03]");
-      expect(String(rows(render())[0]!.props.className)).not.toContain("shadow-[var(--shadow-lg)]");
+      expect(String(rows(render())[0]!.props.className)).not.toContain("scale-[1.04]");
+      expect(String(rows(render())[0]!.props.className)).not.toContain("shadow-[var(--shadow-lift)]");
       // Only the main button starts a drag.
       (label(render(), "Move Lunch").props.onPointerDown as (event: unknown) => void)({ button: 2 });
       expect(listeners.size).toBe(0);

@@ -91,11 +91,13 @@ const FIELD_BOX = "h-11 rounded-[12px] border border-[var(--color-border)] bg-[v
 
 /** A row never starts a text selection or the iOS callout on a long press
  * (910: holding the handle to drag selected "Add time"); its fields still
- * do, as fields. The row being dragged lifts: a shadow and a slight scale,
- * eased in and out, instant under reduced motion. */
+ * do, as fields. The row being dragged lifts (ledger 1177c): an opaque fill a
+ * step lighter than the card, a hairline edge, a deep shadow and a slight
+ * scale, eased in and out. Under reduced motion the fill, edge and shadow
+ * come on at once and it does not scale. */
 const ROW =
   "relative flex flex-col py-1 select-none [-webkit-touch-callout:none] not-first:border-t not-first:border-[var(--color-divider)] transition-[scale,box-shadow] duration-[var(--duration-fast)] ease-[var(--ease-out)] motion-reduce:transition-none";
-const ROW_LIFTED = "z-10 scale-[1.03] rounded-[var(--radius-md)] bg-[var(--color-bg-elevated)] shadow-[var(--shadow-lg)]";
+const ROW_LIFTED = "z-10 scale-[1.04] motion-reduce:scale-100 rounded-[var(--radius-md)] bg-[var(--color-lift)] shadow-[var(--shadow-lift)]";
 const FIELD_TEXT = "select-text [-webkit-touch-callout:default]";
 
 export function DailyMealsForm({ babyId, meals, onDone }: { babyId: string; meals: readonly DailyMeal[]; onDone: () => void }) {

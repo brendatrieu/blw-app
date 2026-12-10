@@ -316,6 +316,12 @@
   --shadow-sm: 0 1px 2px rgb(31 42 54 / 0.08), 0 1px 1px rgb(31 42 54 / 0.06);
   --shadow-md: 0 8px 20px rgb(31 42 54 / 0.12), 0 2px 6px rgb(31 42 54 / 0.08);
   --shadow-lg: 0 20px 40px rgb(31 42 54 / 0.18), 0 4px 10px rgb(31 42 54 / 0.1);
+  /* Ledger 1177c (owner: "row lift is a bit too subtle"): a row being
+     dragged (Daily meals). An opaque fill a step lighter than the card in
+     both modes (dark bg-elevated sat darker than the dark glass card), a
+     hairline edge and a deeper shadow. */
+  --color-lift: #ffffff;
+  --shadow-lift: 0 0 0 1px rgb(31 42 54 / 0.12), 0 24px 44px rgb(31 42 54 / 0.28), 0 6px 14px rgb(31 42 54 / 0.18);
 
   /* Disc behind emoji whose ink is near-black (e.g. 🩺). Fixed in both
      modes: light enough to lift the glyph off the dark ground. */
@@ -493,6 +499,8 @@
   --_dark-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 1px rgb(0 0 0 / 0.24);
   --_dark-shadow-md: 0 8px 20px rgb(0 0 0 / 0.36), 0 2px 6px rgb(0 0 0 / 0.24);
   --_dark-shadow-lg: 0 20px 40px rgb(0 0 0 / 0.44), 0 4px 10px rgb(0 0 0 / 0.28);
+  --_dark-lift: #2c3642;
+  --_dark-shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.16), 0 24px 44px rgb(0 0 0 / 0.66), 0 6px 14px rgb(0 0 0 / 0.46);
 
   /* Ledger 1159c: the Ingredients button's dark look, option C (see :root). */
   --_dark-cook-ing: var(--_dark-primary-soft);
@@ -610,6 +618,8 @@
     --shadow-sm: var(--_dark-shadow-sm);
     --shadow-md: var(--_dark-shadow-md);
     --shadow-lg: var(--_dark-shadow-lg);
+    --color-lift: var(--_dark-lift);
+    --shadow-lift: var(--_dark-shadow-lift);
 
     --color-cook-ing: var(--_dark-cook-ing);
     --color-cook-ing-text: var(--_dark-cook-ing-text);
@@ -729,6 +739,8 @@
   --shadow-sm: var(--_dark-shadow-sm);
   --shadow-md: var(--_dark-shadow-md);
   --shadow-lg: var(--_dark-shadow-lg);
+  --color-lift: var(--_dark-lift);
+  --shadow-lift: var(--_dark-shadow-lift);
 
   --color-cook-ing: var(--_dark-cook-ing);
   --color-cook-ing-text: var(--_dark-cook-ing-text);

@@ -174,6 +174,9 @@ const BASE_PAIRS: Pair[] = [
   { name: "muted text on elevated surface", fg: "color-text-muted", bg: "color-bg-elevated" },
   // Inset surfaces (SegmentedControl track, Menu, EmptyState) carry muted text too.
   { name: "muted text on inset surface", fg: "color-text-muted", bg: "color-bg-inset" },
+  // Ledger 1177c: a dragged Daily meals row's fill carries its error line and its icons.
+  { name: "error text on a lifted Daily meals row", fg: "color-danger", bg: "color-lift" },
+  { name: "icons on a lifted Daily meals row", fg: "color-icon", bg: "color-lift", min: 3 },
 
   // CTA fill (Button/Badge/SegmentedControl/Done bar) — black on sky blue
   // in both modes (item 670, superseding item 639's deep dark fill).

@@ -132,7 +132,7 @@ describe("how-to guides (item 601)", () => {
     // order (stars before When). 964: "its own rating", not "its own stars".
     // Ledger 992 (owner-approved 2026-11-18): the Add more custom-food row (961/984).
     expect(meal[0]).toContain(
-      "\n\nTap **+ Add more** and type to search, or look under **In storage**, **Recipes**, and **Foods**. Tick everything your baby had, then tap **Done**. Left something out of a recipe? Tap **Ingredients** under it and untick that food. Not in the list? Tap **Add '…' as a custom food** under the results, with what you typed. Once you save it, it comes back ticked.\n\n",
+      "\n\nTap **+ Add more**, search or browse, and tick everything your baby had. Then tap **Done**. Not in the list? Tap **Add '…' as a custom food** under the results.\n\n",
     );
     expect(meal[0]).toContain(
       '![Add more with "avo" typed in the search and Foods picked, and Avocado ticked.](/guides/meal-1-foods.webp)',
@@ -181,7 +181,7 @@ describe("how-to guides (item 601)", () => {
     );
     // Item 784 (owner kept the chair's wording): "Turn on", plus the edit/delete sentences.
     expect(meal[4]).toContain(
-      "\n\nTap **Save** at the bottom. The meal shows up in **Food log** on Home. Have leftovers? Turn on **Save leftovers to storage** before you save. You can edit or delete a meal later. Deleting one that was served from storage gives its servings back.\n\n",
+      "\n\nTap **Save**. The meal shows up in **Food log** on Home, where you can edit or delete it later. Have leftovers? Turn on **Save leftovers to storage** first.\n\n",
     );
     expect(serve).toHaveLength(5);
   });
@@ -198,10 +198,10 @@ describe("how-to guides (item 601)", () => {
     const text = steps.map((step) => step.replace(/\n\n!\[[^\]]*\]\([^)]*\)\s*$/, ""));
     expect(text).toEqual([
       "1. Pick a day\n\nTap a day in the week strip. The arrows change the week.",
-      "2. Plan a meal\n\nEach day starts with your daily meals. Tap one to plan it, or tap **+ Add a meal** for another. Tap **+ Add more** to fill the plate, add a time if you like, then tap **Save**. If a container may not keep until that day, a note says so. It's only a heads-up; you can still save.",
-      "3. Copy it to other days (optional)\n\nTap **Save & copy to…** instead of **Save**, or pick **Copy to…** from a planned meal's ⋮ menu. Tap the days you want. Each day picks its meal with the same name, and you can change that under **Meals**. If one already has something planned, choose **Keep it** or **Replace it**. Then tap **Copy**.",
-      "4. Serve it\n\nWhen a planned meal's day comes, it shows **Serve**. Today, one tap logs it just as planned, and Home's **Up next** has the same **Serve**. For an earlier day, or if something ran out, **Serve** opens the meal so you can check it first. Once served, rate each item or tap **Add more**.",
-      "5. Set your daily meals (optional)\n\nTap **Daily meals** at the top to choose the meals every new day starts with. Rename them, tap **+ Add a meal**, drag to reorder, and add times if you like, then tap **Save**. Days you've already planned keep their meals.",
+      "2. Plan a meal\n\nTap a meal to plan it, or **+ Add a meal** for another. Tap **+ Add more** to fill the plate, then tap **Save**.",
+      "3. Copy it to other days (optional)\n\nTap **Save & copy to…**, or **Copy to…** in a planned meal's ⋮ menu. Pick the days, then tap **Copy**.",
+      "4. Serve it\n\nTap **Serve** on a planned meal, on the Meal Plan or in **Up next** on Home.",
+      "5. Set your daily meals (optional)\n\nTap **Daily meals** at the top to pick the meals each new day starts with, then tap **Save**.",
     ]);
     expect([...(guide?.body ?? "").matchAll(IMAGE_RE)].map((m) => m[2])).toEqual([
       "/guides/plan-1-day.webp",
@@ -288,6 +288,8 @@ describe("Markdown images", () => {
     expect(html).toContain('src="/guides/x.webp"');
     expect(html).toContain('alt="A screenshot of the form"');
     expect(html).toContain('loading="eager"');
+    // Ledger 1177f: a visible 1px edge in the divider colour, light and dark.
+    expect(html).toMatch(/<img [^>]*class="[^"]*\bborder border-\[var\(--color-divider\)\]/);
   });
 
   it("renders nothing for an image without alt text, or from another origin", () => {

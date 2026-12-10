@@ -39,9 +39,9 @@ const FOCUS_RING =
 const STEP_BUTTON =
   "flex h-11 w-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg)] text-sm font-medium text-[var(--color-text)] disabled:opacity-60";
 const REMOVE_BUTTON = `${ICON_BUTTON_CLASSES} text-[var(--color-text-muted)]`;
-/** A container's caution line under its title (CD-Serve-Ran-Out). */
+/** A container's caution line under its title (CD-Serve-Ran-Out), at the row's left edge under the food icon, as is its Add to storage (ledger 1177a). */
 const RUN_OUT_LINE =
-  "mt-2 ml-[52px] flex gap-2 rounded-[10px] bg-[var(--color-caution-soft)] px-2 py-1.5 text-[13px] leading-[1.35] text-[var(--color-caution-soft-text)]";
+  "mt-2 flex gap-2 rounded-[10px] bg-[var(--color-caution-soft)] px-2 py-1.5 text-[13px] leading-[1.35] text-[var(--color-caution-soft-text)]";
 
 const Name = ({ food }: { food: Pick<PlateFoodRef, "name" | "deleted"> }) => (
   <>
@@ -436,7 +436,7 @@ export function ContainerItemRow({ entry, dispatch, disabled, planning, planWhen
               aria-describedby={offline ? "plate-offline" : undefined}
               disabled={disabled || offline}
               onClick={() => onAddToStorage(entry)}
-              className="mt-2 mb-1 ml-[52px]"
+              className="mt-2 mb-1"
             >
               Add to storage
             </Button>
