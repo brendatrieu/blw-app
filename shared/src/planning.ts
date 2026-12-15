@@ -489,7 +489,7 @@ export const copyWarningSchema = z.discriminatedUnion("kind", [
   /** "{item} may not keep until {day}. You can still copy.": the first
    * copied meal the storage window does not reach (at that meal's time). */
   z.object({ kind: z.literal("past_use_within"), storageItemId: uuid, date: planDateSchema }),
-  /** Marked finished or discarded in Storage; wording by status (§12). */
+  /** Marked finished or discarded in Storage; one wording for both (ledger 1178a), status kept for Storage. */
   z.object({ kind: z.literal("container_gone"), storageItemId: uuid, status: z.enum(["finished", "discarded"]) }),
   /** "{food} was deleted. You can still copy, then swap it out.": a custom
    * food deleted since it was planned (Serve would block it). */

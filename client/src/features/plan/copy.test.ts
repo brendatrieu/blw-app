@@ -16,13 +16,11 @@ import {
 } from "./copy.js";
 
 describe("plan wording for gone containers and deleted foods (903b)", () => {
-  it("says finished and discarded apart, in the chair's words", () => {
-    expect(CONTAINER_GONE_FLAG).toEqual({ finished: "Marked finished in Storage.", discarded: "Marked discarded in Storage." });
-    expect(containerGoneCopyWarning("Egg muffins", "finished")).toBe("Egg muffins is marked finished in Storage. You can still copy.");
-    expect(containerGoneCopyWarning("Egg muffins", "discarded")).toBe("Egg muffins was discarded. You can still copy, then swap it out.");
+  it("says a finished or discarded container is gone in one set of words (ledger 1178a)", () => {
+    expect(CONTAINER_GONE_FLAG).toBe("No longer in Storage.");
+    expect(containerGoneCopyWarning("Egg muffins")).toBe("Egg muffins is no longer in Storage. You can still copy, then swap it out.");
     expect(foodDeletedCopyWarning("My mash")).toBe("My mash was deleted. You can still copy, then swap it out.");
-    expect(containerGoneBlocked("Egg muffins", "Lunch", "finished")).toBe("Egg muffins has run out, so Lunch isn't served yet.");
-    expect(containerGoneBlocked("Egg muffins", "Lunch", "discarded")).toBe("Egg muffins was discarded, so Lunch isn't served yet.");
+    expect(containerGoneBlocked("Egg muffins", "Lunch")).toBe("Egg muffins is no longer in Storage, so Lunch isn't served yet.");
   });
 });
 

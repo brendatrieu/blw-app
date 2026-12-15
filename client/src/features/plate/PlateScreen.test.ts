@@ -239,7 +239,7 @@ describe("Plan a meal (/plan/:date/:slotId, CD-Plan-Meal)", () => {
     });
     expect(future).toMatch(/>Plan a meal<\/h1>/);
     const ran = renderPlan(`/plan/2026-10-14/${LUNCH.slotId}?serve=1`, planWeek([LUNCH]), [{ ...TUB, status: "finished", servingsLeft: 0 }]);
-    expect(ran).toContain("Broccoli Cheese Egg Muffins has run out, so Lunch isn&#x27;t served yet.");
+    expect(ran).toContain("Broccoli Cheese Egg Muffins is no longer in Storage, so Lunch isn&#x27;t served yet.");
     expect(ran).toContain("None left. Add a new batch or remove it.");
     expect(ran).toContain(">Add to storage</button>");
     expect(ran).toMatch(/<button[^>]*type="submit"[^>]*disabled=""[^>]*>Serve<\/button>/);
@@ -301,7 +301,7 @@ describe("PlateScreen (render)", () => {
     const html = renderAt(`/log-meal?storage=${TUB.id}`, { history: [{ ...TUB, status: "finished", servingsLeft: 0 }] });
     expect(html).toContain("None left. Add a new batch or remove it.");
     expect(html).toContain('aria-label="Add to storage: Broccoli Cheese Egg Muffins"');
-    expect(html).toContain("has run out, so this meal isn&#x27;t served yet.");
+    expect(html).toContain("is no longer in Storage, so this meal isn&#x27;t served yet.");
   });
 
   it("Edit meal: the chevron, the meal's plate; a meal that can't be loaded is gone, not a blank form", () => {

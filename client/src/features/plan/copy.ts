@@ -3,21 +3,16 @@
 // the owner reviews in the doc). Plain TS so the plan screens (Phase 4) and a
 // native shell say the same thing. A gone container shows ONLY its gone line:
 // `planFlags` gives it no other flag, so neither does a Copy warning.
-import { COPY_PAST_DAYS, type PlanFlag, type StorageStatus } from "@blw/shared";
+import { COPY_PAST_DAYS, type PlanFlag } from "@blw/shared";
 
-type Gone = Exclude<StorageStatus, "active">;
-
-/** The flag line under a planned container. */
-export const CONTAINER_GONE_FLAG: Record<Gone, string> = {
-  finished: "Marked finished in Storage.",
-  discarded: "Marked discarded in Storage.",
-};
+/** The flag line under a planned container marked finished or discarded
+ * in Storage: either way it's gone, so one sentence (ledger 1178a; the
+ * status stays in the data for Storage's own badges). */
+export const CONTAINER_GONE_FLAG = "No longer in Storage.";
 
 /** The Copy sheet's note for a gone container it copies. */
-export function containerGoneCopyWarning(item: string, status: Gone): string {
-  return status === "finished"
-    ? `${item} is marked finished in Storage. You can still copy.`
-    : `${item} was discarded. You can still copy, then swap it out.`;
+export function containerGoneCopyWarning(item: string): string {
+  return `${item} is no longer in Storage. You can still copy, then swap it out.`;
 }
 
 /** The Copy sheet's note for a deleted custom food it copies (`food_deleted`). */
@@ -26,8 +21,8 @@ export function foodDeletedCopyWarning(food: string): string {
 }
 
 /** Today's one-tap Serve, blocked by a gone container (CD-Serve-Ran-Out's shape). */
-export function containerGoneBlocked(item: string, meal: string, status: Gone): string {
-  return status === "finished" ? `${item} has run out, so ${meal} isn't served yet.` : `${item} was discarded, so ${meal} isn't served yet.`;
+export function containerGoneBlocked(item: string, meal: string): string {
+  return `${item} is no longer in Storage, so ${meal} isn't served yet.`;
 }
 
 /** A planned meal served through the plate, with a custom food deleted
@@ -47,7 +42,7 @@ export function planFlagLine(flag: PlanFlag): string {
     case "past_use_within":
       return "May not keep until this day.";
     case "container_gone":
-      return CONTAINER_GONE_FLAG[flag.status];
+      return CONTAINER_GONE_FLAG;
   }
 }
 

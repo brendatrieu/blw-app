@@ -369,7 +369,7 @@ describe("a container", () => {
     // location alone, never "None left." beside "2 of 6 left" (VERIFY-p4-c1 #5).
     for (const status of ["finished", "discarded"] as const) {
       const gone = html(containerEntry({ ...MUFFINS, status }));
-      expect(gone).toContain(`</svg>Marked ${status} in Storage. Add a new batch or remove it.</p>`);
+      expect(gone).toContain("</svg>No longer in Storage. Add a new batch or remove it.</p>");
       expect(gone).toContain(">Fridge</p>");
       expect(gone).not.toContain("None left.");
       expect(gone).not.toContain(" left</p>");
@@ -450,12 +450,13 @@ describe("planning (Plan a meal, CD-Plan-Meal)", () => {
   it("a container marked finished or discarded in Storage says the plan card's gone line, with no count (VERIFY-p4-c1 #5)", () => {
     for (const servingsLeft of [2, 0]) {
       const gone = html(containerEntry({ ...MUFFINS, status: "finished", servingsLeft }), true);
-      expect(gone).toContain("</svg>Marked finished in Storage.</p>");
+      expect(gone).toContain("</svg>No longer in Storage.</p>");
       expect(gone).toContain(">Fridge</p>");
       expect(gone).not.toContain(" left</p>");
       expect(gone).not.toContain("None left.");
     }
-    expect(html(containerEntry({ ...MUFFINS, status: "discarded" }), true)).toContain("</svg>Marked discarded in Storage.</p>");
+    // Ledger 1178a: discarded reads exactly as finished.
+    expect(html(containerEntry({ ...MUFFINS, status: "discarded" }), true)).toBe(html(containerEntry({ ...MUFFINS, status: "finished" }), true));
     expect(html(containerEntry(MUFFINS), true)).not.toContain("in Storage.");
   });
 

@@ -161,7 +161,7 @@ describe("a planned meal's card lines and flags (CD-Plan-Day, CD-Plan-After-Copy
   it("a flag box per flagged container: its name, then one line per flag; none for an unflagged or flag-less one", () => {
     expect(flagNotes(MEAL)).toEqual([
       { key: id(13), name: "Broccoli, Carrot", lines: ["May run out before this day.", "May not keep until this day."] },
-      { key: id(15), name: "Soup", lines: ["Marked finished in Storage."] },
+      { key: id(15), name: "Soup", lines: ["No longer in Storage."] },
     ]);
   });
 
@@ -169,7 +169,9 @@ describe("a planned meal's card lines and flags (CD-Plan-Day, CD-Plan-After-Copy
     expect(planFlagLine({ kind: "may_run_out" })).toBe("May run out before this day.");
     expect(planFlagLine({ kind: "past_best_by" })).toBe("Past the Best by date on this day.");
     expect(planFlagLine({ kind: "past_use_within" })).toBe("May not keep until this day.");
-    expect(planFlagLine({ kind: "container_gone", status: "discarded" })).toBe("Marked discarded in Storage.");
+    // Ledger 1178a: finished or discarded, the card says the same.
+    expect(planFlagLine({ kind: "container_gone", status: "finished" })).toBe("No longer in Storage.");
+    expect(planFlagLine({ kind: "container_gone", status: "discarded" })).toBe("No longer in Storage.");
   });
 });
 
@@ -385,10 +387,13 @@ describe("Copy to… (814, CD-Copy-Per-Day)", () => {
       ["2 servings left, planned 3 times", "Broccoli Cheese Egg Muffins may run out before Fri 16. You can still copy."],
       [expect.stringMatching(/^Best by Thu, Oct 15$/), "Broccoli Cheese Egg Muffins will be past the Best by date on Fri 16. You can still copy."],
       [expect.stringMatching(/^Use within (23|24)h$/), "Broccoli, Carrot may not keep until Thu 15. You can still copy."],
-      [null, "Broccoli, Carrot was discarded. You can still copy, then swap it out."],
+      [null, "Broccoli, Carrot is no longer in Storage. You can still copy, then swap it out."],
       [null, "My mash was deleted. You can still copy, then swap it out."],
     ]);
     expect(new Set(notes.map((note) => note.key)).size).toBe(notes.length);
+    // Ledger 1178a: finished words the Copy note exactly as discarded.
+    const gone = (status: "finished" | "discarded") => copyWarningNotes([{ kind: "container_gone", storageItemId: veg.id, status }], source);
+    expect(gone("finished")).toEqual(gone("discarded"));
   });
 });
 

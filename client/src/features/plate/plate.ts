@@ -175,7 +175,7 @@ export function ranOut(entry: ContainerEntry): boolean {
 }
 
 /**
- * The plan card's gone line ("Marked finished in Storage.") for a container
+ * The plan card's gone line ("No longer in Storage.") for a container
  * Storage has closed, so the plate never says "None left." beside "2 of 2
  * left" (VERIFY-p4-c1 #5): while planning, for any closed container, as the
  * card does; when serving, for a run-out one that still shows servings (one
@@ -185,7 +185,7 @@ export function goneLine(entry: ContainerEntry, planning: boolean): string | nul
   const { container } = entry;
   if (!container || container.status === "active") return null;
   if (!planning && (!ranOut(entry) || hasNoServingsLeft(container))) return null;
-  return CONTAINER_GONE_FLAG[container.status];
+  return CONTAINER_GONE_FLAG;
 }
 
 /** Plan a meal's day and time as the form has them, and the caller's today

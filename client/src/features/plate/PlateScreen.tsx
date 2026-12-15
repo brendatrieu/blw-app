@@ -950,8 +950,11 @@ export function PlateForm({
  * the meal (903b's wording); elsewhere "this meal". */
 export function blockedLine(entry: ContainerEntry | { kind: "food"; food: { name: string } }, meal: string | undefined, serve: boolean): string {
   if (entry.kind === "food") return foodDeletedBlocked(entry.food.name, meal ?? "this meal");
-  if (meal) return containerGoneBlocked(entry.title, meal, entry.container?.status === "discarded" ? "discarded" : "finished");
-  return `${entry.title} has run out, so this meal isn't ${serve ? "served" : "saved"} yet.`;
+  // Finished or discarded reads the same (ledger 1178a); "has run out" is
+  // left for an active container at 0 left.
+  const gone = entry.container !== undefined && entry.container.status !== "active";
+  if (meal) return gone ? containerGoneBlocked(entry.title, meal) : `${entry.title} has run out, so ${meal} isn't served yet.`;
+  return `${entry.title} ${gone ? "is no longer in Storage" : "has run out"}, so this meal isn't ${serve ? "served" : "saved"} yet.`;
 }
 
 /** The look of a one-line field (the app's Input), for Day and Time. */

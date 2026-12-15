@@ -127,7 +127,7 @@ import { AddMoreSheet } from "../storage/components/AddMoreSheet.js";
 import { AddStorageItemForm } from "../storage/components/AddStorageItemForm.js";
 import { LeftoversFields } from "../storage/components/LeftoversFields.js";
 import { PlateItemRow } from "./PlateItemRow.js";
-import { PlateForm, PlateScreen, planServeStart, type PlateMode } from "./PlateScreen.js";
+import { PlateForm, PlateScreen, blockedLine, planServeStart, type PlateMode } from "./PlateScreen.js";
 import { containerEntry, entryKey, fromMeal, fromPlanned, type PlateAction, type PlateEntry } from "./plate.js";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -742,7 +742,7 @@ describe("a container that has run out", () => {
 
   it("holds the save with a status line naming it, until × takes it off", () => {
     const tree = render("serve", [containerEntry(TUB), containerEntry(MUFFINS)], { containers: [empty] });
-    expect(text(tree)).toContain("Broccoli has run out, so this meal isn't served yet.");
+    expect(text(tree)).toContain("Broccoli is no longer in Storage, so this meal isn't served yet.");
     expect(one(tree, (element) => element.props?.id === "plate-ran-out").props.role).toBe("status");
     expect(saveButton(tree).props.disabled).toBe(true);
     expect(saveButton(tree).props["aria-describedby"]).toBe("plate-ran-out");
@@ -758,9 +758,20 @@ describe("a container that has run out", () => {
     ]);
   });
 
+  it("finished or discarded reads the same, with or without a meal; an active one at 0 left has run out (ledger 1178a)", () => {
+    const at = (status: StorageItem["status"], meal: string | undefined, serve: boolean) =>
+      blockedLine(containerEntry({ ...TUB, status, servingsLeft: 0 }), meal, serve);
+    for (const [meal, serve] of [["Lunch", true], [undefined, true], [undefined, false]] as const) {
+      expect(at("finished", meal, serve)).toBe(at("discarded", meal, serve));
+    }
+    expect(at("discarded", undefined, false)).toBe("Broccoli is no longer in Storage, so this meal isn't saved yet.");
+    expect(at("active", "Lunch", true)).toBe("Broccoli has run out, so Lunch isn't served yet.");
+    expect(at("active", undefined, false)).toBe("Broccoli has run out, so this meal isn't saved yet.");
+  });
+
   it("on Log meal the line says saved, not served; the server's own refusal shows no second error", () => {
     const tree = render("log", [containerEntry(TUB)], { containers: [empty] });
-    expect(text(tree)).toContain("Broccoli has run out, so this meal isn't saved yet.");
+    expect(text(tree)).toContain("Broccoli is no longer in Storage, so this meal isn't saved yet.");
     h.mutation.isError = true;
     h.mutation.error = new ApiError(409, "conflict", { error: "conflict", storageItemId: TUB.id });
     expect(text(again())).not.toContain("Couldn't save that — try again.");
@@ -826,14 +837,14 @@ describe("a planned meal's Serve (/plan/:date/:slotId?serve=1)", () => {
     expect(one(tree, byType(DateTimeField)).props.value).toEqual(new Date(2026, 9, 13, 7, 30));
   });
 
-  it("a run-out container holds Serve with the meal's own line (finished, or discarded), until it comes off", () => {
+  it("a run-out container holds Serve with the meal's own line (finished and discarded alike, ledger 1178a), until it comes off", () => {
     let tree = renderServe(planned(), {}, [finished]);
-    expect(text(tree)).toContain("Egg Muffins has run out, so Lunch isn't served yet.");
+    expect(text(tree)).toContain("Egg Muffins is no longer in Storage, so Lunch isn't served yet.");
     expect(saveButton(tree).props.disabled).toBe(true);
     submit();
     expect(h.creates).toEqual([]);
     tree = renderServe(planned(), {}, [{ ...MUFFINS, status: "discarded" }]);
-    expect(text(tree)).toContain("Egg Muffins was discarded, so Lunch isn't served yet.");
+    expect(text(tree)).toContain("Egg Muffins is no longer in Storage, so Lunch isn't served yet.");
     dispatch({ type: "remove", key: `storage:${MUFFINS.id}` });
     expect(saveButton(again()).props.disabled).toBe(false);
   });
@@ -868,7 +879,7 @@ describe("a planned meal's Serve (/plan/:date/:slotId?serve=1)", () => {
     (one(again(), byType(Sheet)).props.onClose as () => void)();
     const tree = again();
     expect(findAll(tree, byType(Sheet))).toHaveLength(0);
-    expect(text(tree)).toContain("Egg Muffins has run out, so Lunch isn't served yet.");
+    expect(text(tree)).toContain("Egg Muffins is no longer in Storage, so Lunch isn't served yet.");
     expect((rows(tree)[1]!.props.entry as { storageItemId: string }).storageItemId).toBe(MUFFINS.id);
     expect(h.containersSaved).toEqual([]);
   });
@@ -1099,7 +1110,7 @@ describe("Plan a meal (/plan/:date/:slotId, CD-Plan-Meal)", () => {
   it("a planned container with nothing left (or finished) holds nothing: no ran-out line, and Save goes through", () => {
     renderPlan({}, fromPlanned([{ kind: "storage", id: id(61), servings: 1, container: { ...MUFFINS, servingsLeft: 0, status: "finished" } }]));
     type("plan-name", "Picnic");
-    expect(text(again()).join(" ")).not.toContain("has run out");
+    expect(text(again()).join(" ")).not.toMatch(/isn't (served|saved) yet/);
     expect(saveButton(again()).props.disabled).toBe(false);
     submit();
     expect((h.planSaves[0]!.input as { input: { items: unknown[] } }).input.items).toEqual([

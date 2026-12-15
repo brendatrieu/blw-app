@@ -417,7 +417,7 @@ export function copyWarningNotes(warnings: readonly CopyWarning[], source: Pick<
     const item = storageItemTitle(container);
     switch (warning.kind) {
       case "container_gone":
-        return [{ key, heading: null, line: containerGoneCopyWarning(item, warning.status) }];
+        return [{ key, heading: null, line: containerGoneCopyWarning(item) }];
       case "may_run_out":
         return [
           {
