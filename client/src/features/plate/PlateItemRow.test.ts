@@ -365,14 +365,16 @@ describe("a container", () => {
     click(byLabel(tree(entry), "Remove Broccoli Cheese Egg Muffins"));
     expect(actions).toEqual([{ type: "remove", key: `storage:${MUFFINS.id}` }]);
     // A finished or discarded one too; one the saved meal holds never is.
-    // One still showing servings says the plan card's gone line over its
-    // location alone, never "None left." beside "2 of 6 left" (VERIFY-p4-c1 #5).
+    // It says the plan card's gone line over its location alone, never
+    // "None left." (VERIFY-p4-c1 #5), the same at 0 left (ledger 1178a).
     for (const status of ["finished", "discarded"] as const) {
-      const gone = html(containerEntry({ ...MUFFINS, status }));
-      expect(gone).toContain("</svg>No longer in Storage. Add a new batch or remove it.</p>");
-      expect(gone).toContain(">Fridge</p>");
-      expect(gone).not.toContain("None left.");
-      expect(gone).not.toContain(" left</p>");
+      for (const servingsLeft of [2, 0]) {
+        const gone = html(containerEntry({ ...MUFFINS, status, servingsLeft }));
+        expect(gone).toContain("</svg>No longer in Storage. Add a new batch or remove it.</p>");
+        expect(gone).toContain(">Fridge</p>");
+        expect(gone).not.toContain("None left.");
+        expect(gone).not.toContain(" left</p>");
+      }
     }
     expect(html({ ...containerEntry({ ...MUFFINS, status: "finished", servingsLeft: 0 }), savedServings: 2 })).not.toContain(
       "None left.",
@@ -387,7 +389,7 @@ describe("a container", () => {
     const asked: unknown[] = [];
     const onAddToStorage = (picked: unknown) => asked.push(picked);
     const out = html(entry, false, { onAddToStorage });
-    expect(out).toMatch(/None left\. Add a new batch or remove it\.<\/p><button[^>]*aria-label="Add to storage: Broccoli Cheese Egg Muffins"[^>]*>Add to storage<\/button>/);
+    expect(out).toMatch(/No longer in Storage\. Add a new batch or remove it\.<\/p><button[^>]*aria-label="Add to storage: Broccoli Cheese Egg Muffins"[^>]*>Add to storage<\/button>/);
     // Ledger 1177a: at the row's left edge under the food icon, like its warning.
     const button = out.match(/<button[^>]*aria-label="Add to storage: [^"]*"[^>]*>/)?.[0] ?? "";
     expect(button).toContain("mt-2 mb-1");

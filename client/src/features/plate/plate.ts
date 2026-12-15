@@ -176,15 +176,16 @@ export function ranOut(entry: ContainerEntry): boolean {
 
 /**
  * The plan card's gone line ("No longer in Storage.") for a container
- * Storage has closed, so the plate never says "None left." beside "2 of 2
- * left" (VERIFY-p4-c1 #5): while planning, for any closed container, as the
- * card does; when serving, for a run-out one that still shows servings (one
- * at 0 left keeps "None left."). Its row then shows the location alone.
+ * Storage has closed (finished or discarded alike, at any servings left,
+ * ledger 1178a), so the plate never says "None left." for one (VERIFY-p4-c1
+ * #5): while planning, for any closed container, as the card does; when
+ * serving, for a run-out one (one a saved meal keeps never is). Its row then
+ * shows the location alone. "None left." stays an active one's at 0 left.
  */
 export function goneLine(entry: ContainerEntry, planning: boolean): string | null {
   const { container } = entry;
   if (!container || container.status === "active") return null;
-  if (!planning && (!ranOut(entry) || hasNoServingsLeft(container))) return null;
+  if (!planning && !ranOut(entry)) return null;
   return CONTAINER_GONE_FLAG;
 }
 
