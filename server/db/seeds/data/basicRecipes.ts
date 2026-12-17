@@ -1341,7 +1341,7 @@ export const basicRecipes: RecipeSeed[] = [
         textureNote: 'Very finely minced, thoroughly cooked shrimp moistened into a soft mash to scoop — never a whole shrimp or round slices.',
         steps: [
           'Peel and devein the shrimp, pull off the tails, and rinse them well.',
-          'Cook them thoroughly — simmer or pan-fry over medium heat for 3-4 minutes, turning once — until they are pink and opaque right through, 145°F (63°C). Take them off the heat as soon as they are done, since overcooked shrimp turns rubbery.',
+          'Cook them thoroughly — simmer or pan-fry over medium heat for 3-4 minutes, turning once if pan-frying — until they are pink and opaque right through, 145°F (63°C). Take them off the heat as soon as they are done, since overcooked shrimp turns rubbery.',
           'Mince them very finely and moisten with a little warm water, breast milk, or formula so the shrimp is soft and scoopable, not dry — never serve a whole shrimp or round slices.',
           'Cool to a safe temperature and offer a small amount on a spoon, or stirred into a soft food baby already eats.',
         ],
@@ -1350,7 +1350,7 @@ export const basicRecipes: RecipeSeed[] = [
         textureNote: 'Finely chopped, small bite-sized pieces (no bigger than ½ inch) of thoroughly cooked shrimp — never a whole shrimp.',
         steps: [
           'Peel and devein the shrimp and rinse them well.',
-          'Cook them thoroughly — simmer or pan-fry over medium heat for 3-4 minutes, turning once — until they are pearly and opaque right through, 145°F (63°C).',
+          'Cook them thoroughly — simmer or pan-fry over medium heat for 3-4 minutes, turning once if pan-frying — until they are pearly and opaque right through, 145°F (63°C).',
           'Chop them finely into small bite-sized pieces (no bigger than ½ inch) — a whole or large shrimp piece is rubbery and hard to bite through.',
           'Cool to a safe temperature and serve fresh, in a small amount.',
         ],

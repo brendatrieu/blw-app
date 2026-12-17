@@ -186,7 +186,15 @@ describe("how-to guides (item 601)", () => {
     expect(serve).toHaveLength(5);
   });
 
+  // Ledger 1179: shellfish starts as minced shrimp in a soft food, never raw, whole, or in rounds.
+  it("allergen-introduction keeps the shellfish starter form", () => {
+    expect(getSafetyArticle("allergen-introduction")?.body).toContain(
+      "- **Shellfish** — shrimp cooked until pink and opaque right through, minced very finely and stirred into a soft food your baby already eats; never raw, lightly cooked, whole, or cut into round slices\n",
+    );
+  });
+
   // Ledger 992 (owner-approved 2026-11-18, review doc rev 4465): the planner guide, word for word.
+  // Ledger 1179h (owner 2026-12-17): step 4 reworded, "Up Next" in title case.
   it("plan-meals reads exactly as approved", () => {
     const guide = getGuide("how-to-plan-meals");
     expect(guide?.title).toBe("How to plan meals");
@@ -200,7 +208,7 @@ describe("how-to guides (item 601)", () => {
       "1. Pick a day\n\nTap a day in the week strip. The arrows change the week.",
       "2. Plan a meal\n\nTap a meal to plan it, or **+ Add a meal** for another. Tap **+ Add more** to fill the plate, then tap **Save**.",
       "3. Copy it to other days (optional)\n\nTap **Save & copy to…**, or **Copy to…** in a planned meal's ⋮ menu. Pick the days, then tap **Copy**.",
-      "4. Serve it\n\nTap **Serve** on a planned meal, on the Meal Plan or in **Up next** on Home.",
+      "4. Serve it\n\nWhen it's time to eat, tap **Serve** on the meal in the Meal Plan, or in **Up Next** on Home.",
       "5. Set your daily meals (optional)\n\nTap **Daily meals** at the top to pick the meals each new day starts with, then tap **Save**.",
     ]);
     expect([...(guide?.body ?? "").matchAll(IMAGE_RE)].map((m) => m[2])).toEqual([

@@ -281,6 +281,12 @@ const HAZARD_COPY: Record<string, HazardCopy> = {
     hazard: /\braw\b/i,
     everyPrep: /cook|steam|boil/i,
   },
+  // ---- Shellfish: firm, rubbery, round (ledger 1179) ----
+  shrimp: {
+    safeForm: /mince it very finely at 6 months or chop it finely from 9 months/i,
+    hazard: /firm, rubbery, and round/i,
+    everyPrep: /cook thoroughly/i,
+  },
 };
 
 /**
@@ -625,6 +631,45 @@ describe("seeded catalog after the spices expansion", () => {
     expect(step?.howTo).toMatch(/Never offer a whole shrimp/);
   });
 
+  it("keeps the shrimp safety polish and the shellfish intro guidance (ledger 1179)", async () => {
+    const [shrimp] = await db
+      .select({
+        chokingRisk: schema.foods.chokingRisk,
+        prep6m: schema.foods.prep6m,
+        chokingNotes: schema.foods.chokingNotes,
+        notes: schema.foods.notes,
+      })
+      .from(schema.foods)
+      .where(and(eq(schema.foods.slug, "shrimp"), isNull(schema.foods.ownerId)));
+    expect(shrimp?.chokingRisk).toBe("high");
+    // Minced shrimp alone holds no shape, so the patty names its binder.
+    expect(shrimp?.prep6m).toContain(
+      "or mix it with mashed potato or very soft rice and shape a soft finger-length patty; never",
+    );
+    expect(shrimp?.chokingNotes).toContain("cook it just until opaque right through,");
+    expect(shrimp?.notes).toContain("phosphate-treated shrimp often carries extra sodium");
+
+    const [shellfish] = await db
+      .select({ introGuidance: schema.allergens.introGuidance })
+      .from(schema.allergens)
+      .where(eq(schema.allergens.slug, "shellfish"));
+    expect(shellfish?.introGuidance).toBe(
+      "Well-cooked shrimp, minced very finely and stirred into a soft food, as a tiny first portion; never raw, lightly cooked, or whole.",
+    );
+
+    // Turning applies to frying only, never to simmering.
+    const steps = await db
+      .select({ ageStage: schema.recipeVariants.ageStage, instructions: schema.recipeVariants.instructions })
+      .from(schema.recipeVariants)
+      .innerJoin(schema.recipes, eq(schema.recipes.id, schema.recipeVariants.recipeId))
+      .where(and(eq(schema.recipes.slug, "simple-shrimp"), isNull(schema.recipes.ownerId)));
+    for (const stage of ["6", "9"]) {
+      const text = steps.find((s) => s.ageStage === stage)?.instructions.join(" ") ?? "";
+      expect(text).toContain("simmer or pan-fry over medium heat for 3-4 minutes, turning once if pan-frying");
+    }
+    expect(steps.flatMap((s) => s.instructions).join(" ")).not.toMatch(/turning once —/);
+  });
+
   it("carries the mercury limit on canned light tuna and never mentions honey", async () => {
     const [tuna] = await db
       .select({ name: schema.foods.name, notes: schema.foods.notes, chokingNotes: schema.foods.chokingNotes })
@@ -713,9 +758,9 @@ describe("seeded catalog after the spices expansion", () => {
 
     expect(rows.filter((r) => !r.chokingNotes?.trim()).map((r) => r.slug)).toEqual([]);
     expect(rows.filter((r) => !Object.hasOwn(HAZARD_COPY, r.slug)).map((r) => r.slug)).toEqual([]);
-    // The 18 the catalog holds today (6 produce, edamame, 3 butters, 7 nuts, pumpkin
-    // seeds) — a food dropping OUT of `high` is a safety change too.
-    expect(rows).toHaveLength(18);
+    // The 19 the catalog holds today (6 produce, edamame, 3 butters, 7 nuts, pumpkin
+    // seeds, shrimp from ledger 1179) — a food dropping OUT of `high` is a safety change too.
+    expect(rows).toHaveLength(19);
   });
 
   it("re-seeds without changing a single catalog row", async () => {

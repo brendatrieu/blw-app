@@ -865,16 +865,16 @@ export const foods: FoodSeed[] = [
     ironLevel: 'low',
     vitaminCLevel: 'low',
     fiberLevel: 'low',
-    chokingRisk: 'moderate',
+    chokingRisk: 'high',
     minAgeMonths: 6,
     prep6m:
-      'Cook thoroughly until pink and opaque right through, 145°F (63°C), then mince very finely and stir into a soft food baby already eats (such as mashed avocado or sweet potato), or press into a soft finger-length cake; never serve a whole shrimp or round slices.',
+      'Cook thoroughly until pink and opaque right through, 145°F (63°C), then mince very finely and stir into a soft food baby already eats (such as mashed avocado or sweet potato), or mix it with mashed potato or very soft rice and shape a soft finger-length patty; never serve a whole shrimp or round slices.',
     prep9m:
       'Cook thoroughly and finely chop into small bite-sized pieces (no bigger than ½ inch) with rough edges rather than round slices; avoid serving a whole shrimp, which can be tough and round.',
     prep12m:
       'Cook thoroughly and chop into small bite-sized pieces.',
-    chokingNotes: 'Shrimp is firm, rubbery, and round, and turns tougher when overcooked — cook it just until opaque, never cut it into rounds, and mince it very finely at 6 months or chop it finely from 9 months.',
-    notes: 'Buy plain raw shrimp (frozen is fine when shrimp is the only ingredient); pre-cooked, brined, or phosphate-treated shrimp carries extra sodium. A low-mercury choice. Never serve it raw or lightly cooked, and serve it with no added salt.',
+    chokingNotes: 'Shrimp is firm, rubbery, and round, and turns tougher when overcooked — cook it just until opaque right through, never cut it into rounds, and mince it very finely at 6 months or chop it finely from 9 months.',
+    notes: 'Buy plain raw shrimp (frozen is fine when shrimp is the only ingredient); pre-cooked, brined, or phosphate-treated shrimp often carries extra sodium. A low-mercury choice. Never serve it raw or lightly cooked, and serve it with no added salt.',
     allergens: ['shellfish'],
     storageCategory: 'fish_seafood_cooked',
   },
