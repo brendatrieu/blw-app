@@ -606,7 +606,7 @@ export const coverageRecipesB: RecipeSeed[] = [
   {
     slug: 'garlic-shrimp-peas-rice',
     title: 'Garlicky Shrimp with Peas & Rice',
-    minAgeMonths: 9,
+    minAgeMonths: 6,
     prepMinutes: 25,
     ironFocus: false,
     fridgeHoursOverride: 24,
@@ -619,8 +619,16 @@ export const coverageRecipesB: RecipeSeed[] = [
     ],
     extraIngredients: [{ name: 'olive oil' }],
     variants: {
-      // Shellfish is held to 9 months and introduced last on the allergen
-      // ladder, so this recipe carries no 6-month variant.
+      '6': {
+        textureNote: 'A soft, sticky rice patty with squashed peas and very finely minced, thoroughly cooked shrimp folded through.',
+        steps: [
+          'Soften half a small clove of finely minced garlic in a little olive oil over medium heat for 30-60 seconds, until it smells sweet rather than raw — garlic is never served raw.',
+          'Peel, devein, and rinse the shrimp, then cook them in the garlicky oil over medium heat for 3-4 minutes, turning once, until they are pink, opaque, and curled right through at 145°F (63°C).',
+          'Mince the shrimp very finely — never a whole shrimp or round slices, which are rubbery and hard to manage.',
+          'Steam the peas for 4-5 minutes, until soft, then squash each one flat between finger and thumb so no whole round pea is left.',
+          'Fold the peas and shrimp through the very soft rice, press it into soft balls or finger-length patties, and serve cooled to a safe temperature.',
+        ],
+      },
       '9': {
         textureNote: 'Soft rice with squashed peas and finely chopped, thoroughly cooked shrimp in small bite-sized pieces (no bigger than ½ inch).',
         steps: [
@@ -645,21 +653,29 @@ export const coverageRecipesB: RecipeSeed[] = [
   {
     slug: 'shrimp-zucchini-soft-pasta',
     title: 'Shrimp & Zucchini Soft Pasta',
-    minAgeMonths: 9,
+    minAgeMonths: 6,
     prepMinutes: 25,
     ironFocus: false,
     fridgeHoursOverride: 24,
     freezerDaysOverride: 60,
     ingredients: [
       { foodSlug: 'shrimp', quantityNote: '115g (4oz) raw peeled shrimp, deveined' },
-      { foodSlug: 'wheat_pasta', quantityNote: '60g small pasta shapes' },
+      { foodSlug: 'wheat_pasta', quantityNote: '60g pasta shapes' },
       { foodSlug: 'zucchini', quantityNote: '1 small zucchini, grated' },
       { foodSlug: 'black_pepper', quantityNote: 'a small pinch, finely ground, cooked in' },
     ],
     extraIngredients: [{ name: 'olive oil' }],
     variants: {
-      // Shellfish is held to 9 months and introduced last on the allergen
-      // ladder, so this recipe carries no 6-month variant.
+      '6': {
+        textureNote: 'Large, very soft pasta shapes served whole as finger food, coated in melted zucchini and very finely minced shrimp.',
+        steps: [
+          'Boil large pasta shapes (like penne or fusilli) over medium heat for 12-14 minutes, well past al dente, until a shape squashes easily between two fingers.',
+          'Grate the zucchini and soften it in a little olive oil over medium heat for 4-5 minutes with a small pinch of finely ground black pepper, until it has collapsed and turned completely tender.',
+          'Peel, devein, and rinse the shrimp, then cook them over medium heat for 3-4 minutes, until pink, opaque, and curled at 145°F (63°C).',
+          'Mince the shrimp very finely — never a whole shrimp or round slices, which are rubbery and hard to manage — and stir it through the zucchini.',
+          'Turn the pasta through so the zucchini and shrimp cling to it, cool to a safe temperature, and serve the large shapes whole as finger food.',
+        ],
+      },
       '9': {
         textureNote: 'Small soft pasta shapes in melted zucchini, with finely chopped shrimp in small bite-sized pieces (no bigger than ½ inch) through them.',
         steps: [

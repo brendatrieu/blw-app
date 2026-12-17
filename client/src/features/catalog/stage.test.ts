@@ -37,8 +37,9 @@ describe("clampStageToAvailable", () => {
     expect(clampStageToAvailable("9", ["6", "9", "12"])).toBe("9");
   });
 
-  // The shrimp case (item 253): no 6-month variant exists, so a 6-month
-  // request must land on 9 rather than showing 9-month prep under "6mo".
+  // A recipe that starts at 9 months (shrimp did until ledger 1179): no
+  // 6-month variant exists, so a 6-month request must land on 9 rather than
+  // showing 9-month prep under "6mo".
   it("moves a request below the earliest stage up to that earliest stage", () => {
     expect(clampStageToAvailable("6", ["9", "12"])).toBe("9");
     expect(clampStageToAvailable("6", ["12"])).toBe("12");

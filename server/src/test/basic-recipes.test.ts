@@ -511,9 +511,10 @@ describe("catalog recipes: the single-food basics and the curated dishes", () =>
     });
 
     expect(mismatches).toEqual([]);
-    // Shrimp is the one food held past 6 months, so it is the one basic that
-    // must not claim to be a 6-month recipe.
-    expect(bySlug.get("simple-shrimp")?.minAgeMonths).toBe(9);
+    // Ledger 1179 (owner: shrimp is an allergen and should be introduced
+    // earlier): shrimp and its basic start at 6 months like every other food.
+    expect(foodRows.find((f) => f.slug === "shrimp")?.minAgeMonths).toBe(6);
+    expect(bySlug.get("simple-shrimp")?.minAgeMonths).toBe(6);
   });
 
   it("carries a variant for every stage at or above each recipe's minimum age", async () => {
@@ -536,7 +537,14 @@ describe("catalog recipes: the single-food basics and the curated dishes", () =>
 
     const shrimp = bySlug.get("simple-shrimp");
     expect(shrimp).toBeDefined();
-    expect([...(stagesByRecipeId.get(shrimp?.id ?? "") ?? [])].sort()).toEqual(["12", "9"]);
+    expect([...(stagesByRecipeId.get(shrimp?.id ?? "") ?? [])].sort()).toEqual(["12", "6", "9"]);
+
+    // Ledger 1179: a 6-month-old gets real shrimp choices, not just the basic —
+    // at least 3 catalog recipes with shrimp that open at 6 months on a 6-month stage.
+    const shrimpAtSix = recipes.filter(
+      (r) => r.foodSlugs.includes("shrimp") && r.minAgeMonths <= 6 && (stagesByRecipeId.get(r.id) ?? []).includes("6"),
+    );
+    expect(shrimpAtSix.length).toBeGreaterThanOrEqual(3);
 
     // Items 339-340: EVERY catalog recipe, not only the basics. A 6-month
     // recipe carries 6/9/12 and a 9-month recipe carries 9/12 — a coverage
@@ -556,9 +564,9 @@ describe("catalog recipes: the single-food basics and the curated dishes", () =>
     expect(wrong).toEqual([]);
 
     // The exact row count, so deleting one stage of one recipe fails HERE even
-    // though the recipe count is untouched: 156 six-month recipes x 3 stages +
-    // 3 nine-month recipes (simple-shrimp and the two shrimp dishes) x 2.
-    expect(variantRows.length).toBe(474);
+    // though the recipe count is untouched: 159 six-month recipes x 3 stages
+    // (every catalog recipe starts at 6 months since ledger 1179).
+    expect(variantRows.length).toBe(477);
   });
 
   it("gives every catalog variant 3-6 steps and a texture note", async () => {
@@ -677,7 +685,7 @@ describe("catalog recipes: the single-food basics and the curated dishes", () =>
     // not just the curated 15. The basics used to be exempt because they call their
     // one food by a part ("the trimmed breast"); they now name the food in the steps.
     const variants = await catalogVariants();
-    // 159 recipes, 474 variants (see the time/temperature guard below); a
+    // 159 recipes, 477 variants (see the time/temperature guard below); a
     // collapse here would make the check below pass vacuously.
     expect(variants.length).toBeGreaterThan(350);
     const extraRows = await db
@@ -853,8 +861,8 @@ describe("catalog recipes: the single-food basics and the curated dishes", () =>
   it("gives every cooking step a temperature or a time", async () => {
     const variants = await catalogVariants();
     // 159 recipes: the curated 16 (the original 15 plus item 795's egg bake), the 70 coverage recipes added for the
-    // "3 recipes per food" rule (items 338-339, 343, 357, 510, 728, 835, 841), and 73 basics (72 x 3
-    // stages + shrimp's 2) — one per non-spice food except lemon and onion (items 331,
+    // "3 recipes per food" rule (items 338-339, 343, 357, 510, 728, 835, 841), and 73 basics (x 3
+    // stages) — one per non-spice food except lemon and onion (items 331,
     // 342, 356, 484, 509, 728, 835, 841).
     expect(new Set(variants.map((v) => v.slug)).size).toBe(159);
 

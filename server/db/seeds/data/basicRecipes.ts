@@ -14,11 +14,10 @@ import type { RecipeSeed } from './types'
 //
 // Conventions:
 //  - slug   `simple-<food slug with dashes>`; title `Simple <lowercase name>`
-//  - minAgeMonths mirrors the food's own (only shrimp is 9)
+//  - minAgeMonths mirrors the food's own (every food is 6 since ledger 1179)
 //  - ironFocus is false everywhere — the read path derives it from the
 //    ingredient's ironLevel, so a curated claim would only duplicate that
-//  - variants cover every stage the food allows: a 6-month food gets 6/9/12,
-//    shrimp gets 9/12
+//  - variants cover every stage the food allows: a 6-month food gets 6/9/12
 //  - extraIngredients appear only where the food's prep text calls for one
 //    (thinning liquid, a little oil, something to moisten toast)
 //
@@ -1331,13 +1330,22 @@ export const basicRecipes: RecipeSeed[] = [
   {
     slug: 'simple-shrimp',
     title: 'Simple shrimp',
-    minAgeMonths: 9,
+    minAgeMonths: 6,
     prepMinutes: 10,
     ironFocus: false,
     ingredients: [{ foodSlug: 'shrimp', quantityNote: '3-4 raw peeled shrimp' }],
     variants: {
-      // Shellfish is held to 9 months and introduced last on the allergen
-      // ladder, so this recipe has no 6-month variant at all.
+      // Ledger 1179: from 6 months, minced very finely into a soft mash
+      // (official guidance: shellfish with other first foods, never raw).
+      '6': {
+        textureNote: 'Very finely minced, thoroughly cooked shrimp moistened into a soft mash to scoop — never a whole shrimp or round slices.',
+        steps: [
+          'Peel and devein the shrimp, pull off the tails, and rinse them well.',
+          'Cook them thoroughly — simmer or pan-fry over medium heat for 3-4 minutes, turning once — until they are pink and opaque right through, 145°F (63°C). Take them off the heat as soon as they are done, since overcooked shrimp turns rubbery.',
+          'Mince them very finely and moisten with a little warm water, breast milk, or formula so the shrimp is soft and scoopable, not dry — never serve a whole shrimp or round slices.',
+          'Cool to a safe temperature and offer a small amount on a spoon, or stirred into a soft food baby already eats.',
+        ],
+      },
       '9': {
         textureNote: 'Finely chopped, small bite-sized pieces (no bigger than ½ inch) of thoroughly cooked shrimp — never a whole shrimp.',
         steps: [

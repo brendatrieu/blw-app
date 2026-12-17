@@ -43,7 +43,7 @@ const ALLERGENS: { slug: AllergenSlug; name: string; introGuidance: string }[] =
   { slug: "peanut", name: "Peanut", introGuidance: "Thinned smooth peanut butter only — never whole nuts or thick globs, which are choking hazards." },
   { slug: "tree_nut", name: "Tree nut", introGuidance: "Smooth almond, cashew, or plain hazelnut butter thinned with water/yogurt/breastmilk, or walnut, pistachio, or pecan ground to a fine meal and stirred into food — never whole or chopped nuts." },
   { slug: "fish", name: "Fish", introGuidance: "Well-cooked, deboned, flaked low-mercury fish (salmon, cod, trout, sardines) as a tiny first portion; canned light tuna only in moderation." },
-  { slug: "shellfish", name: "Shellfish", introGuidance: "Well-cooked, finely chopped shellfish (e.g. shrimp) as a tiny first portion." },
+  { slug: "shellfish", name: "Shellfish", introGuidance: "Well-cooked shrimp, minced very finely and stirred into a soft food, as a tiny first portion; never raw, lightly cooked, or whole." },
   { slug: "wheat", name: "Wheat", introGuidance: "Wheat toast fingers or pasta as a tiny first portion." },
   { slug: "soy", name: "Soy", introGuidance: "Soft tofu or soy-based foods as a tiny first portion." },
   { slug: "sesame", name: "Sesame", introGuidance: "Tahini thinned with water/yogurt, hummus, or a pinch of sesame seeds stirred into a wet food, as a tiny first portion." },
@@ -259,8 +259,8 @@ export async function runSeeds(db: Database): Promise<SeedPruneCounts> {
       const recipeId = recipeIdBySlug.get(r.slug);
       if (!recipeId) return [];
       // A stage below the recipe's own minAgeMonths is simply absent from the
-      // seed (the shrimp basics carry 9 and 12 only), so skip it rather than
-      // inventing a row for it.
+      // seed (a 9-month recipe would carry 9 and 12 only), so skip it rather
+      // than inventing a row for it.
       return (["6", "9", "12"] as const).flatMap((stage) => {
         const variant = r.variants[stage];
         if (!variant) return [];

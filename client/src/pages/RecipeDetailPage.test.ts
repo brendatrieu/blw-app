@@ -215,18 +215,16 @@ describe("RecipeDetailPage (catalog recipe)", () => {
     expect(html).not.toContain(">Not now<");
   });
 
-  // A recipe need not carry all three stages: shrimp is held to 9 months on
-  // the allergen ladder (item 253), so `simple-shrimp` has no 6-month
-  // variant. The page used to open on "6" regardless — highlighting a
-  // DISABLED 6mo tab above the 9-month prep, i.e. labelling shellfish as
-  // 6-month food. The highlighted tab must name the prep shown below it.
+  // A recipe need not carry all three stages: one that starts at 9 months
+  // (shrimp did until ledger 1179) has no 6-month variant. The page used to
+  // open on "6" regardless — highlighting a DISABLED 6mo tab above the
+  // 9-month prep, i.e. labelling it as 6-month food. The highlighted tab must name the prep shown below it.
   it("opens a 9-month-only recipe on its earliest real stage, not the dimmed 6–8 mo segment", () => {
     const html = renderRecipe(
       catalogRecipe({
-        slug: "simple-shrimp",
-        title: "Simple shrimp",
+        slug: "nine-month-dish",
+        title: "Nine-month dish",
         minAgeMonths: 9,
-        allergens: ["shellfish"],
         variants: [
           { ageStage: "9", textureNote: "Finely chopped", steps: ["Cook through", "Chop small"] },
           { ageStage: "12", textureNote: "Bite-size pieces", steps: ["Cook through", "Cut bite-size"] },

@@ -75,12 +75,17 @@ describe("seeder prunes what a recipe seed dropped (ledger 897)", () => {
     // Two spices: a pair no seed would ever list.
     const cumin = await foodId("cumin");
     const dill = await foodId("dill");
-    // A catalog recipe that has no 6-month stage in its seed.
-    const nineUp = recipeSeeds.find((r) => !("6" in r.variants))!;
-    const [nineUpRow] = await db
+    // A catalog recipe whose seed drops a stage. Every catalog recipe carries
+    // 6/9/12 since ledger 1179 (shrimp was the one 9-month recipe), so the drop
+    // is simulated: the seed's own "6" leaves the in-memory seed (the module
+    // the seeder reads) for this one re-seed, and its seeded row is the stale one.
+    const dropped = recipeSeeds.find((r) => r.slug === "simple-shrimp")!;
+    const droppedSix = dropped.variants["6"];
+    expect(droppedSix).toBeDefined();
+    const [droppedRow] = await db
       .select({ id: schema.recipes.id })
       .from(schema.recipes)
-      .where(eq(schema.recipes.slug, nineUp.slug));
+      .where(eq(schema.recipes.slug, dropped.slug));
 
     // What the oats split left behind on real databases.
     await db.insert(schema.recipeIngredients).values({
@@ -88,9 +93,6 @@ describe("seeder prunes what a recipe seed dropped (ledger 897)", () => {
       foodId: fortified,
       quantityNote: "1/3 cup rolled oats",
     });
-    await db
-      .insert(schema.recipeVariants)
-      .values({ recipeId: nineUpRow!.id, ageStage: "6", textureNote: "stale", instructions: ["stale"] });
     await db.insert(schema.foodPairings).values({ ironFoodId: cumin, vitCFoodId: dill, reason: "stale" });
 
     // A parent's own recipe holding the same food, with a stage of its own.
@@ -106,15 +108,20 @@ describe("seeder prunes what a recipe seed dropped (ledger 897)", () => {
       .values({ recipeId: custom!.id, ageStage: "6", textureNote: "smooth", instructions: ["Stir."] });
 
     // The counts are what the container log reports on a deploy.
-    expect(await runSeeds(db)).toEqual({ ingredients: 1, stages: 1, pairings: 1 });
+    delete dropped.variants["6"];
+    try {
+      expect(await runSeeds(db)).toEqual({ ingredients: 1, stages: 1, pairings: 1 });
+    } finally {
+      dropped.variants["6"] = droppedSix;
+    }
 
     const after = await catalogIngredients(db);
     expect(after["apple-cinnamon-tahini-porridge"]).not.toContain("iron_fortified_oats");
-    const nineUpStages = await db
+    const droppedStages = await db
       .select({ stage: schema.recipeVariants.ageStage })
       .from(schema.recipeVariants)
-      .where(eq(schema.recipeVariants.recipeId, nineUpRow!.id));
-    expect(nineUpStages.map((s) => s.stage).sort()).toEqual(Object.keys(nineUp.variants).sort());
+      .where(eq(schema.recipeVariants.recipeId, droppedRow!.id));
+    expect(droppedStages.map((s) => s.stage).sort()).toEqual(["12", "9"]);
     const pairingAfter = await db
       .select({ id: schema.foodPairings.id })
       .from(schema.foodPairings)

@@ -2,7 +2,7 @@ import type { FoodSeed } from './types'
 
 // ~98 starter foods spanning iron anchors, vitamin-C pairing foods, allergen vehicles, and
 // staples. minAgeMonths is 6 for nearly everything (BLW typically starts around 6 months when
-// baby shows readiness signs); shellfish is held to 9 months per the allergen ladder ordering.
+// baby shows readiness signs), shellfish included (ledger 1179: shrimp from 6 months, minced very finely).
 // Prep guidance is age-specific: 6-8m favors palmar-grasp finger shapes and thinned textures,
 // 9-11m favors small bite-sized pieces (no bigger than ½ inch) for pincer-grasp practice, 12m+ moves toward family bite-sized textures.
 // The one exception is `category: 'spice'` (item 329): a spice is never the thing on the tray,
@@ -866,15 +866,15 @@ export const foods: FoodSeed[] = [
     vitaminCLevel: 'low',
     fiberLevel: 'low',
     chokingRisk: 'moderate',
-    minAgeMonths: 9,
+    minAgeMonths: 6,
     prep6m:
-      'Not recommended before 9 months.',
+      'Cook thoroughly until pink and opaque right through, 145°F (63°C), then mince very finely and stir into a soft food baby already eats (such as mashed avocado or sweet potato), or press into a soft finger-length cake; never serve a whole shrimp or round slices.',
     prep9m:
-      'Cook thoroughly and finely chop into small bite-sized pieces (no bigger than ½ inch); avoid serving a whole shrimp, which can be tough and round.',
+      'Cook thoroughly and finely chop into small bite-sized pieces (no bigger than ½ inch) with rough edges rather than round slices; avoid serving a whole shrimp, which can be tough and round.',
     prep12m:
       'Cook thoroughly and chop into small bite-sized pieces.',
-    chokingNotes: 'Whole or large shrimp pieces can be rubbery and hard to bite through — always chop finely.',
-    notes: 'Held to 9 months; cook thoroughly and serve fresh.',
+    chokingNotes: 'Shrimp is firm, rubbery, and round, and turns tougher when overcooked — cook it just until opaque, never cut it into rounds, and mince it very finely at 6 months or chop it finely from 9 months.',
+    notes: 'Buy plain raw shrimp (frozen is fine when shrimp is the only ingredient); pre-cooked, brined, or phosphate-treated shrimp carries extra sodium. A low-mercury choice. Never serve it raw or lightly cooked, and serve it with no added salt.',
     allergens: ['shellfish'],
     storageCategory: 'fish_seafood_cooked',
   },

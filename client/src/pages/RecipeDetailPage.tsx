@@ -270,8 +270,8 @@ export function RecipeDetailPage() {
   }
 
   // The stage the parent (or their baby's age) asked for is a REQUEST — a
-  // recipe need not carry all three. Shrimp starts at 9 months (item 253), so
-  // "6" here resolves to "9", and the tab strip highlights whatever this
+  // recipe need not carry all three. One that starts at 9 months has no "6",
+  // so "6" here resolves to "9", and the tab strip highlights whatever this
   // resolves to rather than the raw request: the highlighted tab and the prep
   // below it must always name the same stage.
   const { stage: resolvedStage, variant: activeVariant } = shownVariant(recipe, activeStage);

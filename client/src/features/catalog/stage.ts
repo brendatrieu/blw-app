@@ -30,11 +30,11 @@ export const AGE_STAGE_OPTIONS = [
 /**
  * Clamps a requested stage to one the recipe actually carries.
  *
- * Most catalog recipes carry all three stages, but a food held back on the
- * allergen ladder starts later — shrimp is 9 months up (item 253), so its
- * recipe has no "6" variant at all. Asking for "6" there must resolve to the
- * earliest stage that exists; otherwise the page highlights the 6mo tab over
- * 9-month prep and labels shellfish as 6-month food.
+ * Every catalog recipe carries all three stages today (shrimp, once 9 months
+ * up, starts at 6 since ledger 1179), but a recipe that starts later has no
+ * "6" variant at all. Asking for "6" there must resolve to the earliest stage
+ * that exists; otherwise the page highlights the 6mo tab over 9-month prep
+ * and labels it as 6-month food.
  *
  * A stage above everything available falls back to the latest available, so
  * the answer is always the closest guidance that was actually written.

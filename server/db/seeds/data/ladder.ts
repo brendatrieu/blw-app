@@ -76,7 +76,7 @@ export const ladderSteps: LadderStepSeed[] = [
     allergen: 'shellfish',
     starterFoodSlug: 'shrimp',
     howTo:
-      'Offer one small, finely chopped, pea-sized piece of well-cooked shrimp.',
+      'Offer about 1/4 teaspoon of well-cooked shrimp, minced very finely and stirred into a soft food baby already eats, such as mashed avocado or sweet potato. Never offer a whole shrimp or round slices.',
     waitDays: 3,
   },
 ]

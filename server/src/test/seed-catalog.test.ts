@@ -582,7 +582,7 @@ describe("seeded catalog after the spices expansion", () => {
 
   it("keeps allergen-ladder roles off every food's text (ledger 885)", async () => {
     // What counts toward an allergen step lives on the allergen pages only.
-    // Safety facts (carries the milk allergen, held to 9 months) stay.
+    // Safety facts (carries the milk allergen, never serve it raw) stay.
     const LADDER_ROLE = /ladder|counts? (?:toward|as)|servings|start (?:that|the)(?: \w+)? step|starter food|first-exposure|introduce this allergen/i;
     expect(LADDER_ROLE.test("A low-mercury fish choice, good for the allergen ladder fish step.")).toBe(true);
     expect(LADDER_ROLE.test("Start that step with tahini.")).toBe(true);
@@ -601,6 +601,28 @@ describe("seeded catalog after the spices expansion", () => {
     expect(rows).toHaveLength(CATALOG_FOOD_COUNT);
     const hits = rows.filter((r) => LADDER_ROLE.test([r.prep6m, r.prep9m, r.prep12m, r.chokingNotes, r.notes].join(" ")));
     expect(hits.map((r) => r.slug)).toEqual([]);
+  });
+
+  it("serves shrimp from 6 months in a safe 6-month form (ledger 1179)", async () => {
+    // Owner: shrimp is an allergen and should be introduced earlier, with safe
+    // ways to serve it. Official guidance: with other first foods, never raw.
+    const [shrimp] = await db
+      .select({ minAgeMonths: schema.foods.minAgeMonths, prep6m: schema.foods.prep6m, notes: schema.foods.notes })
+      .from(schema.foods)
+      .where(and(eq(schema.foods.slug, "shrimp"), isNull(schema.foods.ownerId)));
+    expect(shrimp?.minAgeMonths).toBe(6);
+    expect(shrimp?.prep6m).toMatch(/145°F \(63°C\)/);
+    expect(shrimp?.prep6m).toMatch(/mince very finely/);
+    expect(shrimp?.prep6m).toMatch(/never serve a whole shrimp or round slices/);
+    expect(shrimp?.notes).toMatch(/never serve it raw or lightly cooked/i);
+    expect(`${shrimp?.prep6m ?? ""} ${shrimp?.notes ?? ""}`).not.toMatch(/not recommended|9 months/i);
+
+    const [step] = await db
+      .select({ howTo: schema.allergenLadderSteps.howTo })
+      .from(schema.allergenLadderSteps)
+      .where(eq(schema.allergenLadderSteps.step, 9));
+    expect(step?.howTo).toMatch(/minced very finely and stirred into a soft food/);
+    expect(step?.howTo).toMatch(/Never offer a whole shrimp/);
   });
 
   it("carries the mercury limit on canned light tuna and never mentions honey", async () => {

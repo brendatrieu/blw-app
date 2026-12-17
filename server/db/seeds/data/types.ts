@@ -33,8 +33,9 @@ export interface RecipeSeed {
   // old strings into `name`. Omitted quantityNote is stored as "".
   extraIngredients?: { name: string; quantityNote?: string }[];
   // Stage variants. Every stage at or above the recipe's minAgeMonths is
-  // present; earlier stages are omitted — a 9-month recipe (shrimp) carries
-  // 9 and 12 only, and the seeder writes a row per stage that IS present.
+  // present; earlier stages are omitted — a 9-month recipe would carry 9 and
+  // 12 only (every catalog recipe is 6 months since ledger 1179), and the
+  // seeder writes a row per stage that IS present.
   variants: Partial<Record<'6'|'9'|'12', { textureNote: string; steps: string[] }>>;
 }
 export interface LadderStepSeed { step: number; allergen: AllergenSlug; starterFoodSlug: string; howTo: string; waitDays: number }
