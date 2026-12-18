@@ -250,6 +250,20 @@ describe("useScrollToTopOnPathChange: the app restores Back's scroll (ledger 118
     expect(win.scrollTo).toHaveBeenLastCalledWith(0, 0);
   });
 
+  it("a Back left before it lands keeps that entry's place for the next Forward (1181e: a saved entry is never re-seeded)", () => {
+    navigate(hook, "/", "reseed-home", "PUSH");
+    navigate(hook, "/recipes", "reseed-list", "PUSH");
+    scroll(1500);
+    navigate(hook, "/recipes/r5", "reseed-item", "PUSH");
+    doc.documentElement.scrollHeight = 900; // the list still loading
+    navigate(hook, "/recipes", "reseed-list", "POP"); // waiting at 0: the list's 1500 must stay saved
+    navigate(hook, "/", "reseed-home", "POP"); // Back again before it lands
+    doc.documentElement.scrollHeight = 3000;
+    win.scrollTo.mockClear();
+    navigate(hook, "/recipes", "reseed-list", "POP"); // Forward, the list loaded
+    expect(win.scrollTo.mock.calls).toEqual([[0, 1500]]);
+  });
+
   it("a new entry on the same path (a search change) keeps the scroll", () => {
     navigate(hook, "/foods", "same-1", "PUSH");
     scroll(700);
