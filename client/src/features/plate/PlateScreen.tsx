@@ -440,7 +440,7 @@ export function PlateScreen() {
 }
 
 const ADD_MORE_BUTTON =
-  "flex min-h-12 items-center justify-center rounded-[var(--radius-md)] border-[1.5px] border-dashed border-[var(--color-border)] text-[15px] font-semibold text-[var(--color-accent)] disabled:opacity-60";
+  "flex min-h-12 items-center justify-center rounded-[var(--radius-md)] border-[1.5px] border-dashed border-[var(--color-divider)] text-[15px] font-semibold text-[var(--color-accent)] disabled:opacity-60";
 const NOTICE = "flex gap-2 rounded-[10px] px-2.5 py-2 text-sm";
 
 export interface PlateFormProps {

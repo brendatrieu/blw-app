@@ -85,7 +85,7 @@ function GripGlyph() {
 
 /** The plate's "+ Add more" look (CD boards' dashed button). */
 const ADD_BUTTON =
-  "flex min-h-12 w-full items-center justify-center rounded-[var(--radius-md)] border-[1.5px] border-dashed border-[var(--color-border)] text-[15px] font-semibold text-[var(--color-accent)] disabled:opacity-60";
+  "flex min-h-12 w-full items-center justify-center rounded-[var(--radius-md)] border-[1.5px] border-dashed border-[var(--color-divider)] text-[15px] font-semibold text-[var(--color-accent)] disabled:opacity-60";
 
 const FIELD_BOX = "h-11 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-bg-elevated)] text-[var(--color-text)]";
 

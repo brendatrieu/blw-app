@@ -91,7 +91,7 @@ export function padScrollForStrip(strip: HTMLElement | null): () => void {
 
 /** The plate-style dashed button ("+ Add a meal", CD-Plan-After-Copy). */
 const ADD_MEAL =
-  "flex min-h-12 items-center justify-center rounded-[var(--radius-md)] border-[1.5px] border-dashed border-[var(--color-border)] text-[15px] font-semibold text-[var(--color-accent)]";
+  "flex min-h-12 items-center justify-center rounded-[var(--radius-md)] border-[1.5px] border-dashed border-[var(--color-divider)] text-[15px] font-semibold text-[var(--color-accent)]";
 
 /**
  * The meal plan (ledger 904, CD-Plan-Day): a Sunday-to-Saturday week strip (969)

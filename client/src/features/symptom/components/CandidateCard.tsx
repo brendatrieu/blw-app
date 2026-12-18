@@ -56,7 +56,7 @@ export function CandidateCard({ candidate, rank }: { candidate: SymptomCandidate
 export function CandidateList({ candidates }: { candidates: SymptomCandidate[] }) {
   if (candidates.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed border-[var(--color-border)] p-3 text-sm text-[var(--color-text-muted)]">
+      <p className="rounded-lg border border-dashed border-[var(--color-divider)] p-3 text-sm text-[var(--color-text-muted)]">
         Nothing new or allergenic was logged in the seven days before this. Foods your baby eats often are unlikely
         causes.
       </p>
