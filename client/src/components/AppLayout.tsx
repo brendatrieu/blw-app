@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type SVGProps } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type SVGProps } from "react";
 import { Link, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import { ageInMonths } from "@blw/shared";
 import { useActiveBaby } from "../features/babies/useActiveBaby.js";
@@ -181,28 +181,72 @@ export function safeTop(base: string, clearance: "--top-edge-clearance" | "--top
  * Whether a route change should start at the top of the page. Forward
  * navigation (tapping into an article, a food, a recipe) should — the page
  * scrolls the window, so a tap deep in a list would otherwise land the new
- * page already scrolled down. Back/forward (POP) keeps the browser's own
- * restored position so returning to a list lands where the user left it.
+ * page already scrolled down. Back/forward (POP) lands where that page was
+ * left (useScrollToTopOnPathChange puts it back).
  */
 export function shouldScrollToTop(navigationType: "PUSH" | "POP" | "REPLACE"): boolean {
   return navigationType !== "POP";
 }
 
-/** Applies shouldScrollToTop on every path change. Used by AppLayout and by
- * App's OutsideAppLayout, so a screen outside AppLayout does not open at the
- * scroll position of the page before it (ledger 851: Settings → Sign out). */
+/** Ledger 1181: where each history entry (React Router's location key) was left. In memory: after a relaunch, Back lands at the top. */
+const savedScroll = new Map<string, number>();
+/** Frames a Back waits for its page to grow tall enough (data still arriving), then lands as far as the page goes. */
+export const RESTORE_MAX_FRAMES = 30;
+
+/**
+ * Applies shouldScrollToTop on every path change, and on Back/forward puts
+ * the page back where it was left. Used by AppLayout and by App's
+ * OutsideAppLayout, so a screen outside AppLayout does not open at the scroll
+ * position of the page before it (ledger 851: Settings → Sign out).
+ *
+ * Ledger 1181 (and 1162): the app restores the scroll, not the browser. iOS
+ * WebKit restores it at popstate, while the page being left is still on
+ * screen; from a page too short to scroll (a storage item, cook mode) it
+ * cannot move, and WebKit goes on drawing for the offset it aimed at: the
+ * sticky header and the docked filter strip (and, scrolled further, the top
+ * of the page) stay blank, on every tab after it too, until the next scroll.
+ * A scroll from here, once the page has rendered, is a real one that the
+ * screen follows (iOS 16.4 installed-app host: 0/38 blank, was 11/38).
+ */
 export function useScrollToTopOnPathChange(): void {
-  const { pathname } = useLocation();
+  const { pathname, key } = useLocation();
   const navigationType = useNavigationType();
-  // Read through a ref so the effect keys on the PATH alone — a ?tab=
+  // Read through refs so the effect keys on the PATH alone — a ?tab=
   // change on the same page keeps its scroll position.
   const navigationTypeRef = useRef(navigationType);
   navigationTypeRef.current = navigationType;
-  useEffect(() => {
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  // Every scroll is saved for the entry on screen. Layout effects (here and
+  // below) swap the entry in the same commit as the page, before the next
+  // scroll event: the jump a shorter next page causes (or leaving the layout,
+  // for cook mode) is never saved as the last page's.
+  useLayoutEffect(() => {
     // Guarded: layouts are also exercised outside a browser (the node-env
     // test suite calls them as functions).
     if (typeof window === "undefined") return;
-    if (shouldScrollToTop(navigationTypeRef.current)) window.scrollTo(0, 0);
+    window.history.scrollRestoration = "manual";
+    const save = () => savedScroll.set(key, window.scrollY);
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, [key]);
+  useLayoutEffect(() => {
+    if (typeof window === "undefined") return;
+    if (shouldScrollToTop(navigationTypeRef.current)) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    const target = savedScroll.get(keyRef.current) ?? 0;
+    let frames = 0;
+    let id = 0;
+    const land = () => {
+      // The root's own scroll height against the window: the most WebKit scrolls to.
+      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      if (max >= target || frames++ >= RESTORE_MAX_FRAMES) window.scrollTo(window.scrollX, Math.min(target, max));
+      else id = requestAnimationFrame(land);
+    };
+    land();
+    return () => cancelAnimationFrame(id);
   }, [pathname]);
 }
 

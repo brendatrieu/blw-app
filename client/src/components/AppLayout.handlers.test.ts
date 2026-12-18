@@ -25,7 +25,8 @@ const h = vi.hoisted(() => {
 
 vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, useState: h.useState, useRef: h.useRef, useEffect: h.useEffect };
+  // Layout effects (the scroll restore, ledger 1181) are App.scroll.test.ts's.
+  return { ...actual, useState: h.useState, useRef: h.useRef, useEffect: h.useEffect, useLayoutEffect: () => {} };
 });
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
