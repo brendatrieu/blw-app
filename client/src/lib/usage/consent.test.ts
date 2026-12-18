@@ -109,4 +109,10 @@ describe("resolvePreference — the account's answer, from the query", () => {
     // may be someone who switched sharing off.
     expect(resolvePreference({ status: "error", shareUsageData: undefined, unauthenticated: false })).toBe(false);
   });
+
+  it("signed out with the query never asked (ledger 1185b): the default, not a wait", () => {
+    expect(resolvePreference({ status: "pending", shareUsageData: undefined, unauthenticated: true })).toBe(
+      DEFAULT_SHARE_USAGE_DATA,
+    );
+  });
 });

@@ -71,18 +71,21 @@ export function readBrowserSignals(scope: OptOutGlobals | undefined = globalThis
 /**
  * The account preference as the `["preferences"]` query knows it.
  *
- * `pending` buffers. A 401 is not an error here but a fact: nobody is signed
- * in, so there is no stored preference to honour and `/login` + `/signup`
- * are measured under the shipped default (the server stores them with a null
- * `user_id`). Any OTHER error resolves to `false`: a preferences endpoint we
- * cannot read is not a licence to assume yes.
+ * `pending` buffers. Signed out is not an error here but a fact: nobody is
+ * signed in, so there is no stored preference to honour and `/login` +
+ * `/signup` are measured under the shipped default (the server stores them
+ * with a null `user_id`). `unauthenticated` is that fact, whether the session
+ * said so (ledger 1185b: the query is then never asked, so it stays pending)
+ * or the query's own 401 did. Any OTHER error resolves to `false`: a
+ * preferences endpoint we cannot read is not a licence to assume yes.
  */
 export function resolvePreference(query: {
   status: "pending" | "error" | "success";
   shareUsageData: boolean | undefined;
   unauthenticated: boolean;
 }): boolean | undefined {
+  if (query.unauthenticated) return DEFAULT_SHARE_USAGE_DATA;
   if (query.status === "pending") return undefined;
-  if (query.status === "error") return query.unauthenticated ? DEFAULT_SHARE_USAGE_DATA : false;
+  if (query.status === "error") return false;
   return query.shareUsageData ?? DEFAULT_SHARE_USAGE_DATA;
 }

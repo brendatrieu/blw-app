@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { AiKeyStatus, Baby, RoutePattern } from "@blw/shared";
 import { ApiError } from "../api.js";
+import { useSession } from "../auth.js";
 import { babyKeys } from "../../features/babies/api.js";
 import { ACTIVE_BABY_STORAGE_KEY } from "../../features/babies/useActiveBaby.js";
 import { aiKeys } from "../../features/ai/hooks.js";
@@ -75,11 +76,14 @@ export function UsageProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const queryClient = useQueryClient();
   const preferences = usePreferences();
+  // Ledger 1185b: signed out, the preferences query is never asked (no 401).
+  const session = useSession();
+  const signedOut = !session.isPending && session.data == null;
 
   const preference = resolvePreference({
     status: preferences.status,
     shareUsageData: preferences.data?.shareUsageData,
-    unauthenticated: isUnauthenticated(preferences.error),
+    unauthenticated: signedOut || isUnauthenticated(preferences.error),
   });
 
   // ---------------------------------------------------------------------

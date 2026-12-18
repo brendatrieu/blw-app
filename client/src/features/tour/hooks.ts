@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UpdatePreferencesInput, UserPreferences } from "@blw/shared";
+import { useSession } from "../../lib/auth.js";
 import { completeTour, fetchPreferences, updatePreferences } from "./api.js";
 
 export const preferenceKeys = {
@@ -15,12 +16,19 @@ export const preferenceKeys = {
  * restored copy would make the query read "success" off the cache before the
  * server had answered, and the gate would open the tour again for someone
  * who had already finished it. The gate waits for the network instead.
+ *
+ * Ledger 1185b: asked only with a session. Signed out (or while the session
+ * is still loading) there is no stored row, and the GET could only 401 and
+ * log a console error on every signed-out page; the query stays pending and
+ * idle instead (`UsageProvider` reads signed out as the shipped default).
  */
 export function usePreferences() {
+  const { data: session } = useSession();
   return useQuery({
     queryKey: preferenceKeys.all(),
     queryFn: fetchPreferences,
     staleTime: 5 * 60_000,
+    enabled: session != null,
   });
 }
 

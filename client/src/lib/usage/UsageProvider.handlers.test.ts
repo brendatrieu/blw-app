@@ -19,6 +19,8 @@ const h = vi.hoisted(() => {
       error: undefined as unknown,
       isPending: true,
     },
+    // Ledger 1185b: the session as useSession reports it (signed in by default).
+    session: { data: { user: { id: "u1" } } as unknown, isPending: false },
     cache: { subscribers: [] as (() => void)[] },
     queryData: new Map<string, unknown>(),
   };
@@ -63,6 +65,10 @@ vi.mock("../../features/tour/hooks.js", () => ({
   usePreferences: () => h.store.preferences,
 }));
 
+vi.mock("../auth.js", () => ({
+  useSession: () => h.store.session,
+}));
+
 // Only `track` is faked: `recordRouteChange` is the real navigation state,
 // and from_route is exactly what this suite is checking.
 vi.mock("./track.js", async (importOriginal) => {
@@ -81,6 +87,7 @@ vi.mock("./track.js", async (importOriginal) => {
 const tracked: Array<[string, Record<string, unknown>]> = [];
 const consents: Array<boolean | undefined> = [];
 
+import { DEFAULT_SHARE_USAGE_DATA } from "@blw/shared";
 import { babyKeys } from "../../features/babies/api.js";
 import { aiKeys } from "../../features/ai/hooks.js";
 import { resetUsage } from "./track.js";
@@ -152,6 +159,7 @@ beforeEach(() => {
   h.store.cleanups = [];
   h.store.pathname = "/";
   h.store.preferences = { status: "pending", data: undefined, error: undefined, isPending: true };
+  h.store.session = { data: { user: { id: "u1" } }, isPending: false };
   h.store.cache.subscribers = [];
   h.store.queryData.clear();
   resetUsage();
@@ -278,6 +286,20 @@ describe("consent", () => {
     h.store.preferences = { status: "success", data: { shareUsageData: false }, error: undefined, isPending: false };
     rerender();
     expect(consents.at(-1)).toBe(false);
+  });
+
+  // Ledger 1185b: signed out, the preferences query is never asked (it stays
+  // pending), and the shipped default applies, as the old 401 gave it.
+  it("signed out: the shipped default, without the preferences query answering", () => {
+    h.store.session = { data: null, isPending: false };
+    mount();
+    expect(consents).toEqual([DEFAULT_SHARE_USAGE_DATA]);
+  });
+
+  it("waits while the session itself is loading", () => {
+    h.store.session = { data: null, isPending: true };
+    mount();
+    expect(consents).toEqual([undefined]);
   });
 });
 

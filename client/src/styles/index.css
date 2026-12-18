@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Ledger 1185a: test files are not app markup, so a class named in a test string never ships CSS. */
+@source not "../**/*.test.{ts,tsx}";
 @import "@fontsource-variable/plus-jakarta-sans/wght.css";
 @import "@fontsource-variable/fraunces/opsz.css";
 
