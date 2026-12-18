@@ -217,20 +217,9 @@ export function useScrollToTopOnPathChange(): void {
   navigationTypeRef.current = navigationType;
   const keyRef = useRef(key);
   keyRef.current = key;
-  // Every scroll is saved for the entry on screen. Layout effects (here and
-  // below) swap the entry in the same commit as the page, before the next
-  // scroll event: the jump a shorter next page causes (or leaving the layout,
-  // for cook mode) is never saved as the last page's.
   useLayoutEffect(() => {
     // Guarded: layouts are also exercised outside a browser (the node-env
     // test suite calls them as functions).
-    if (typeof window === "undefined") return;
-    window.history.scrollRestoration = "manual";
-    const save = () => savedScroll.set(key, window.scrollY);
-    window.addEventListener("scroll", save, { passive: true });
-    return () => window.removeEventListener("scroll", save);
-  }, [key]);
-  useLayoutEffect(() => {
     if (typeof window === "undefined") return;
     if (shouldScrollToTop(navigationTypeRef.current)) {
       window.scrollTo(0, 0);
@@ -248,6 +237,21 @@ export function useScrollToTopOnPathChange(): void {
     land();
     return () => cancelAnimationFrame(id);
   }, [pathname]);
+  // Every scroll is saved for the entry on screen. Layout effects (here and
+  // above) swap the entry in the same commit as the page, before the next
+  // scroll event: the jump a shorter next page causes (or leaving the layout,
+  // for cook mode) is never saved as the last page's. A new entry starts
+  // with where it is (1181e: a ?date= replace on the Plan, never scrolled,
+  // is Back's target too); declared after the path effect, so a new path
+  // has already gone to the top (or a Back landed) when that is read.
+  useLayoutEffect(() => {
+    if (typeof window === "undefined") return;
+    window.history.scrollRestoration = "manual";
+    if (!savedScroll.has(key)) savedScroll.set(key, window.scrollY);
+    const save = () => savedScroll.set(key, window.scrollY);
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, [key]);
 }
 
 /**

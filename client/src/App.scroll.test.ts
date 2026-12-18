@@ -207,8 +207,33 @@ describe("useScrollToTopOnPathChange: the app restores Back's scroll (ledger 118
     expect(win.scrollTo.mock.calls).toEqual([[0, 0]]);
   });
 
-  it("a Back to an entry never seen (after a relaunch) lands at the top", () => {
+  it("a Back to an entry never seen (after a relaunch) lands at the top, not where the page before was", () => {
+    navigate(hook, "/foods", "unseen-before", "PUSH");
+    scroll(500);
+    win.scrollTo.mockClear();
     navigate(hook, "/", "unseen", "POP");
+    expect(win.scrollTo.mock.calls).toEqual([[0, 0]]);
+  });
+
+  it("a new entry on the same path (the Plan's ?date= replace), never scrolled, is where Back lands (1181e)", () => {
+    navigate(hook, "/plan", "plan-today", "PUSH");
+    scroll(400);
+    navigate(hook, "/plan", "plan-tomorrow", "REPLACE"); // a day tapped, the strip not docked: no scroll
+    navigate(hook, "/plan/2026-12-18/s1", "plan-meal", "PUSH");
+    win.scrollTo.mockClear();
+    navigate(hook, "/plan", "plan-tomorrow", "POP");
+    expect(win.scrollTo.mock.calls).toEqual([[0, 400]]);
+  });
+
+  it("a new path's entry starts at the top, never at the offset of the page before (1181e)", () => {
+    navigate(hook, "/recipes", "seed-list", "PUSH");
+    scroll(1500);
+    // The browser delivers scroll events a frame later: none arrives before the next route change here.
+    win.scrollTo.mockImplementation((_x, y) => void (win.scrollY = Math.max(0, Math.min(y, doc.documentElement.scrollHeight - win.innerHeight))));
+    navigate(hook, "/recipes/r4", "seed-item", "PUSH");
+    navigate(hook, "/more", "seed-more", "PUSH");
+    win.scrollTo.mockClear();
+    navigate(hook, "/recipes/r4", "seed-item", "POP");
     expect(win.scrollTo.mock.calls).toEqual([[0, 0]]);
   });
 
