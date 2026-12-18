@@ -195,6 +195,8 @@ describe("how-to guides (item 601)", () => {
 
   // Ledger 992 (owner-approved 2026-11-18, review doc rev 4465): the planner guide, word for word.
   // Ledger 1179h (owner 2026-12-17): step 4 reworded, "Up Next" in title case.
+  // Ledger 1184d (owner 2026-12-18): step 4 leads with Up Next, its picture is
+  // Home's Up Next card under a new file name (the phone's image cache keys on it).
   it("plan-meals reads exactly as approved", () => {
     const guide = getGuide("how-to-plan-meals");
     expect(guide?.title).toBe("How to plan meals");
@@ -208,16 +210,19 @@ describe("how-to guides (item 601)", () => {
       "1. Pick a day\n\nTap a day in the week strip. The arrows change the week.",
       "2. Plan a meal\n\nTap a meal to plan it, or **+ Add a meal** for another. Tap **+ Add more** to fill the plate, then tap **Save**.",
       "3. Copy it to other days (optional)\n\nTap **Save & copy to…**, or **Copy to…** in a planned meal's ⋮ menu. Pick the days, then tap **Copy**.",
-      "4. Serve it\n\nWhen it's time to eat, tap **Serve** on the meal in the Meal Plan, or in **Up Next** on Home.",
+      "4. Serve it\n\nWhen it's time to eat, tap **Serve** in **Up Next** on Home, or on the meal in the Meal Plan.",
       "5. Set your daily meals (optional)\n\nTap **Daily meals** at the top to pick the meals each new day starts with, then tap **Save**.",
     ]);
     expect([...(guide?.body ?? "").matchAll(IMAGE_RE)].map((m) => m[2])).toEqual([
       "/guides/plan-1-day.webp",
       "/guides/plan-2-meal.webp",
       "/guides/plan-3-copy.webp",
-      "/guides/plan-4-serve.webp",
+      "/guides/plan-4-upnext.webp",
       "/guides/plan-5-daily.webp",
     ]);
+    expect(guide?.body).toContain(
+      "![Up Next on Home shows Lunch at 12:00 PM, with arrows to the day's other meals: Sweet Potato Lentil Patties from the Freezer, 8 of 8 left, and Avocado, with a wide Serve button below.](/guides/plan-4-upnext.webp)",
+    );
   });
 
   // Item 735 audit: every step whose action can be skipped says "(optional)".
@@ -407,6 +412,8 @@ describe("dark guide screenshots", () => {
       "storage-1-what": [780, 450],
       "plan-1-day": [780, 1006],
       "plan-3-copy": [780, 1382],
+      // Ledger 1184d: Home's Up Next card, its top -4 to its bottom +4.
+      "plan-4-upnext": [780, 500],
     };
     for (const [name, dims] of Object.entries(expected)) {
       for (const file of [`${name}.webp`, `${name}-dark.webp`]) {
