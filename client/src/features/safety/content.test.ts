@@ -221,7 +221,7 @@ describe("how-to guides (item 601)", () => {
       "/guides/plan-5-daily.webp",
     ]);
     expect(guide?.body).toContain(
-      "![Up Next on Home shows Lunch at 12:00 PM, with arrows to the day's other meals: Sweet Potato Lentil Patties from the Freezer, 8 of 8 left, and Avocado, with a wide Serve button below.](/guides/plan-4-upnext.webp)",
+      "![Up Next on Home shows Lunch at 12:00 PM with Sweet Potato Lentil Patties from the Freezer, 8 of 8 left, and Avocado, a wide Serve button below, and arrows to the day's other meals.](/guides/plan-4-upnext.webp)",
     );
   });
 
