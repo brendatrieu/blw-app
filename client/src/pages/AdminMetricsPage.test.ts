@@ -454,7 +454,7 @@ describe("accessibility and privacy", () => {
     // copy of them would just be noise to a screen reader.
     const sparklines = [...html.matchAll(/aria-label="[^"]*trend"/g)].length;
     expect(sparklines).toBeGreaterThan(0);
-    expect(html.split('<table class="sr-only">').length - 1).toBe(charts - sparklines);
+    expect(html.split('<div class="sr-only"><table>').length - 1).toBe(charts - sparklines);
   });
 
   it("paints every mark from a chart token, never a literal colour", () => {

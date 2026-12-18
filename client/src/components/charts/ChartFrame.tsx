@@ -67,31 +67,38 @@ export function ChartFrame({
  * The chart's numbers as a real table, hidden from sight but not from
  * assistive tech (`sr-only` clips it rather than `display: none`, which
  * would take it out of the accessibility tree along with the pixels).
+ *
+ * Ledger 1187: `sr-only` sits on a wrapping div, never on the table. A table
+ * box ignores the 1px width and overflow clip, so its caption ("Mila's
+ * ratings of …") kept its full width and widened the page sideways (recipe
+ * page 336 px in a 320 px window). A block box clips whatever it holds.
  */
 export function ChartDataTable({ caption, table }: { caption: string; table: ChartTable }) {
   return (
-    <table className="sr-only">
-      <caption>{caption}</caption>
-      <thead>
-        <tr>
-          {table.columns.map((column, index) => (
-            <th key={`${column}-${index}`} scope="col">
-              {column}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {table.rows.map((row) => (
-          <tr key={row.header}>
-            <th scope="row">{row.header}</th>
-            {row.cells.map((cell, index) => (
-              <td key={index}>{cell}</td>
+    <div className="sr-only">
+      <table>
+        <caption>{caption}</caption>
+        <thead>
+          <tr>
+            {table.columns.map((column, index) => (
+              <th key={`${column}-${index}`} scope="col">
+                {column}
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {table.rows.map((row) => (
+            <tr key={row.header}>
+              <th scope="row">{row.header}</th>
+              {row.cells.map((cell, index) => (
+                <td key={index}>{cell}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
