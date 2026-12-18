@@ -148,7 +148,7 @@ describe("how-to guides (item 601)", () => {
     // Ledger 962: the plate lists items in tick order, Avocado first; the alt follows it.
     expect(meal[1]).toContain("![On the plate, Avocado has five stars and Banana has three.](/guides/meal-2-stars.webp)");
     expect(meal[4]).toContain(
-      "![Home's Food log shows the new meal, today at 11:56 AM, with Avocado and Banana on one line.](/guides/meal-5-saved.webp)",
+      "![Home's Food Log shows the new meal, today at 11:56 AM, with Avocado and Banana on one line.](/guides/meal-5-saved.webp)",
     );
     // Item 782: the step-3 alt stays "Sweet Potato and Lentils"; the shots were retaken in that pick order.
     expect(steps("how-to-custom-recipe")[2]).toContain(
@@ -177,11 +177,11 @@ describe("how-to guides (item 601)", () => {
     // Item 786: serve Undo removed (785); deleting the meal reverses a serve; pre-780 shot and alt.
     // Ledger 902: Edit meal changes a kept container's servings (chair decision, SPEC §1.4.5).
     expect(serve[4]).toBe(
-      '5. Tap Serve\n\nThe servings left go down, and the meal lands in your **Food log** marked with a 📦. Served by mistake? Delete the meal from your **Food log**, and the servings go back. Served a different amount? Edit the meal and change its servings.\n\n![The storage item now reads 7 of 8 servings left.](/guides/serve-5-served.webp)',
+      '5. Tap Serve\n\nThe servings left go down, and the meal lands in your **Food Log** marked with a 📦. Served by mistake? Delete the meal from your **Food Log**, and the servings go back. Served a different amount? Edit the meal and change its servings.\n\n![The storage item now reads 7 of 8 servings left.](/guides/serve-5-served.webp)',
     );
     // Item 784 (owner kept the chair's wording): "Turn on", plus the edit/delete sentences.
     expect(meal[4]).toContain(
-      "\n\nTap **Save**. The meal shows up in **Food log** on Home, where you can edit or delete it later. Have leftovers? Turn on **Save leftovers to storage** first.\n\n",
+      "\n\nTap **Save**. The meal shows up in **Food Log** on Home, where you can edit or delete it later. Have leftovers? Turn on **Save leftovers to storage** first.\n\n",
     );
     expect(serve).toHaveLength(5);
   });
