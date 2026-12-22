@@ -26,6 +26,8 @@ function nudgeViewportSync() {
  * (items 601, 610).
  */
 const openModals: object[] = [];
+/** The page's own inline overflow, put back when the last modal closes. */
+let overflowBefore = "";
 const modalListeners = new Set<() => void>();
 const notifyModals = () => modalListeners.forEach((listener) => listener());
 function subscribeModals(listener: () => void) {
@@ -43,8 +45,9 @@ export function useAnyModalOpen(): boolean {
 /**
  * What `Sheet` and `Dialog` share, so there is one focus trap in the app, not
  * two subtly different ones: background scroll locked and restored to whatever
- * inline value was there before, focus moved in on open and returned on close,
- * Tab trapped inside the panel, Escape closing — for the top modal only.
+ * inline value was there before the first one opened, focus moved in on open
+ * and returned on close, Tab trapped inside the panel, Escape closing — for
+ * the top modal only.
  *
  * `onClose` is read through a ref: a caller re-rendering with a fresh inline
  * arrow (a pending mutation, a picker change) must not tear the effect down,
@@ -72,11 +75,16 @@ export function useModal(
     // a stand-in document or none at all.
     if (typeof document === "undefined") return;
 
+    // Ledger 1193: on <html> only. With body hidden too, body becomes a scroll
+    // container of its own, and the sticky header, docked strips and bottom nav
+    // stick to it instead of the screen: they left with the scrolled page.
+    // Locked by the first modal, let go by the last: leaving a page with one
+    // sheet over another closes the lower one first, which left "hidden" behind.
     const root = document.documentElement;
-    const previousRootOverflow = root.style.overflow;
-    const previousBodyOverflow = document.body.style.overflow;
-    root.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
+    if (openModals.length === 0) {
+      overflowBefore = root.style.overflow;
+      root.style.overflow = "hidden";
+    }
 
     previouslyFocused.current = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
@@ -118,8 +126,7 @@ export function useModal(
       document.removeEventListener("keydown", handleKeyDown);
       openModals.splice(openModals.indexOf(token), 1);
       notifyModals();
-      root.style.overflow = previousRootOverflow;
-      document.body.style.overflow = previousBodyOverflow;
+      if (openModals.length === 0) root.style.overflow = overflowBefore;
       previouslyFocused.current?.focus();
       nudgeViewportSync();
     };

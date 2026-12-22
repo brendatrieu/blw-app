@@ -16,7 +16,9 @@ const h = vi.hoisted(() => {
     },
     useEffect: (effect: () => void | (() => void)) => {
       const cleanup = effect();
-      if (typeof cleanup === "function") store.cleanups.push(cleanup);
+      // Once only, like React: afterEach closes whatever a test left open.
+      let ran = false;
+      if (typeof cleanup === "function") store.cleanups.push(() => void (ran || ((ran = true), cleanup())));
     },
     reset: () => {
       store.refs = [];
@@ -97,6 +99,7 @@ function open(onClose: () => void) {
 }
 
 afterEach(() => {
+  for (const cleanup of h.store.cleanups) cleanup();
   delete globals.document;
   delete globals.window;
 });
@@ -161,19 +164,41 @@ describe("Sheet handlers", () => {
 
   it("locks background scroll while open and restores exactly what was there before", () => {
     h.reset();
-    const { doc, restored } = fakeDocument("scroll", "");
+    const { doc, restored } = fakeDocument("scroll", "clip");
     fakeWindow();
     open(() => {});
 
     expect(doc.documentElement.style.overflow).toBe("hidden");
-    expect(doc.body.style.overflow).toBe("hidden");
+    // Ledger 1193: never on body too. That makes body a scroll container, and
+    // the sticky header, docked strips and nav leave the screen with the page.
+    expect(doc.body.style.overflow).toBe("clip");
 
     for (const cleanup of h.store.cleanups) cleanup();
 
     // Whatever inline value was there before, not a blanket "".
     expect(doc.documentElement.style.overflow).toBe("scroll");
-    expect(doc.body.style.overflow).toBe("");
     expect(restored).toEqual(["previously focused"]);
+  });
+
+  it("stays locked until the last of several closes, whichever closes first (leaving a page closes the lower one first, ledger 1193)", () => {
+    const openTwo = () => {
+      h.reset();
+      const { doc } = fakeDocument("scroll");
+      open(() => {});
+      const lower = h.store.cleanups;
+      h.store.refs = [];
+      h.store.cleanups = [];
+      open(() => {});
+      return { overflow: () => doc.documentElement.style.overflow, lower, upper: h.store.cleanups };
+    };
+    for (const lowerFirst of [true, false]) {
+      const { overflow, lower, upper } = openTwo();
+      const [first, last] = lowerFirst ? [lower, upper] : [upper, lower];
+      first.forEach((cleanup) => cleanup());
+      expect(overflow()).toBe("hidden");
+      last.forEach((cleanup) => cleanup());
+      expect(overflow()).toBe("scroll");
+    }
   });
 
   it("schedules the WebKit viewport nudge on close — a frame later, and to exactly where the page already is (item 379)", () => {

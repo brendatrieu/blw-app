@@ -28,7 +28,9 @@ const h = vi.hoisted(() => {
       if (deps && prev && deps.length === prev.length && deps.every((dep, k) => Object.is(dep, prev[k]))) return;
       store.deps[i] = deps;
       const cleanup = effect();
-      if (typeof cleanup === "function") store.cleanups.push(cleanup);
+      // Once only, like React: afterEach closes whatever a test left open.
+      let ran = false;
+      if (typeof cleanup === "function") store.cleanups.push(() => void (ran || ((ran = true), cleanup())));
     },
     // Reads the store straight through, and keeps the subscription so a test
     // can count the notifications (useAnyModalOpen, ledger 790).
@@ -130,13 +132,12 @@ function fakeWindow(scrollX = 0, scrollY = 0) {
 }
 
 afterEach(() => {
+  for (const cleanup of h.store.cleanups) cleanup();
   delete globals.document;
   delete globals.window;
 });
 
 describe("Dialog handlers (item 309)", () => {
-  // First in the file on purpose: later tests leave modals open (they never
-  // run their cleanups), and this one needs the stack to start empty.
   it("tells subscribers when a modal opens and closes, so the update card can wait (ledger 790)", () => {
     h.reset();
     fakeDocument();
@@ -265,17 +266,18 @@ describe("Dialog handlers (item 309)", () => {
 
   it("locks background scroll while open and restores exactly what was there before", () => {
     h.reset();
-    const { doc, restored } = fakeDocument("scroll", "");
+    const { doc, restored } = fakeDocument("scroll", "clip");
     open(() => {});
 
     expect(doc.documentElement.style.overflow).toBe("hidden");
-    expect(doc.body.style.overflow).toBe("hidden");
+    // Ledger 1193: never on body too. That makes body a scroll container, and
+    // the sticky header, docked strips and nav leave the screen with the page.
+    expect(doc.body.style.overflow).toBe("clip");
 
     for (const cleanup of h.store.cleanups) cleanup();
 
     // Whatever inline value was there before, not a blanket "".
     expect(doc.documentElement.style.overflow).toBe("scroll");
-    expect(doc.body.style.overflow).toBe("");
     // And focus goes back to whatever had it when the dialog opened.
     expect(restored).toEqual(["previously focused"]);
   });
