@@ -71,23 +71,14 @@ export function revealBelowStrip(strip: Element | null): void {
 }
 
 /**
- * A-N3 (WCAG 2.4.11): while the strip is on the page, the page's scroll
- * padding covers the header and the strip, so a control that Tab or
- * Shift+Tab focuses is scrolled out from under them. The strip is measured
- * (and re-measured if its size changes, e.g. larger text); the header keeps
- * its own --header-height, safe area included. Returns the undo, run when
- * the page goes, so no other page keeps the padding.
+ * A-N3 (WCAG 2.4.11): a control that Tab or Shift+Tab reaches is scrolled out
+ * from under the header and the docked strip (4.25rem + 2px tall, so it grows
+ * with larger text like the strip). Ledger 1193: on the page's own controls,
+ * never the strip's: as scroll padding on the page it also covered the docked
+ * strip's day buttons and the header's, so tabbing onto one threw the page
+ * back to the top.
  */
-export function padScrollForStrip(strip: HTMLElement | null): () => void {
-  if (!strip || typeof ResizeObserver === "undefined") return () => {};
-  const root = document.documentElement.style;
-  const observer = new ResizeObserver(() => root.setProperty("scroll-padding-top", `calc(var(--header-height) + ${strip.offsetHeight}px)`));
-  observer.observe(strip);
-  return () => {
-    observer.disconnect();
-    root.removeProperty("scroll-padding-top");
-  };
-}
+const CLEAR_OF_STRIP = "[&_:is(a,button):not(#plan-day-strip_*)]:scroll-mt-[calc(var(--header-height)+4.5rem)]";
 
 /** The plate-style dashed button ("+ Add a meal", CD-Plan-After-Copy). */
 const ADD_MEAL =
@@ -126,15 +117,11 @@ export function PlanPage() {
     const next = weekOf(addDays(selected, days));
     select(next.includes(today) ? today : next[0]!);
   };
-  // After a Copy the same for "Copied", but only once the sheet has let go
-  // of the page's scroll (its unlock runs before this effect); while it
-  // holds it, select's own scroll does not move the page (measured).
+  // After a Copy the same for "Copied", once the sheet has let go of the
+  // page's scroll (its unlock runs before this effect).
   useEffect(() => {
     if (copied !== null && typeof document !== "undefined") revealBelowStrip(document.getElementById(DAY_STRIP_ID));
   }, [copied]);
-  // A-N3: the strip is there whenever a baby is.
-  const hasStrip = Boolean(activeBaby);
-  useEffect(() => (hasStrip && typeof document !== "undefined" ? padScrollForStrip(document.getElementById(DAY_STRIP_ID)) : undefined), [hasStrip]);
   // Ledger 975: Plan a meal's "Save & copy to…" lands with `?copy=` naming
   // the meal it saved. Read once the day is fresh (the save refetches the
   // plan), then dropped from the URL, so a reload or Back never reopens it.
@@ -149,7 +136,7 @@ export function PlanPage() {
   }, [copyParam, day, plan.isFetching, selected, today, setSearchParams]);
 
   return (
-    <div className="flex flex-col gap-1.5 p-4">
+    <div className={`flex flex-col gap-1.5 p-4 ${CLEAR_OF_STRIP}`}>
       <PageHeader
         title="Meal Plan"
         leading={<BackButton fallback="/" />}
