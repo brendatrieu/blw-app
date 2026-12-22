@@ -44,8 +44,13 @@ export function watchScrollEdge(target: Element, source: ScrollSource = window, 
   };
   update();
   source.addEventListener("scroll", update, { passive: true });
+  // Ledger 1188g: after Back to a scrolled list, the page's slide-in
+  // (index.css page-enter) still holds the strip a few px low when the scroll
+  // is restored, so it reads as not docked: look again once it has landed.
+  if (docks) source.addEventListener("animationend", update);
   return () => {
     source.removeEventListener("scroll", update);
+    source.removeEventListener("animationend", update);
     target.removeAttribute("data-scrolled");
   };
 }

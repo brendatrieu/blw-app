@@ -120,4 +120,18 @@ describe("watchScrollEdge(…, docks) (ledger 1083)", () => {
     expect(target.attrs.has("data-scrolled")).toBe(true);
     stop();
   });
+
+  it("looks again when the page's slide-in ends: Back to a scrolled list mounts the strip a few px low (ledger 1188g)", () => {
+    let top = 60;
+    const target = Object.assign(fakeTarget(), { getBoundingClientRect: () => ({ top }) });
+    vi.stubGlobal("getComputedStyle", () => ({ top: "56px" }));
+    const win = fakeSource({ scrollY: 600 });
+    const stop = watchScrollEdge(target, win, true);
+    expect(target.attrs.has("data-scrolled")).toBe(false); // mid slide-in
+    top = 56;
+    for (const l of win.listeners) if (l.type === "animationend") l.fn();
+    expect(target.attrs.has("data-scrolled")).toBe(true);
+    stop();
+    expect(win.listeners).toHaveLength(0);
+  });
 });
