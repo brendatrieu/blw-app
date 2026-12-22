@@ -36,11 +36,13 @@ vi.mock("react", async (importOriginal) => {
     ...actual,
     useState: (init: unknown) => [typeof init === "function" ? (init as () => unknown)() : init, () => {}],
     useRef: (current: unknown) => ({ current }),
+    useEffect: () => {},
   };
 });
 vi.mock("react-router-dom", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useParams: () => ({ id: h.item.id }),
+  useLocation: () => ({ key: "storage" }),
 }));
 vi.mock("../features/storage/hooks.js", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

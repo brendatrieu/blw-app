@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { signOut } from "./auth.js";
+import { clearEntryState } from "./entryState.js";
 import { clearPersistedQueryCache } from "./persister.js";
 import { discardUsage, flushUsage } from "./usage/track.js";
 import { resetUsageAccountContext } from "./usage/context.js";
@@ -40,10 +41,11 @@ export function createSignOutDeps(queryClient: Pick<QueryClient, "clear">): Sign
 
 /**
  * Purges every client-side trace of the signed-in account: the live
- * react-query cache, its IndexedDB-persisted copy, and the active-baby
- * choice in localStorage. Without this, a shared device can rehydrate the
- * previous account's child data (nickname, birth date, serve logs, storage,
- * favourites) for up to `maxAge` after the next person signs in.
+ * react-query cache, its IndexedDB-persisted copy, the lists' filters and
+ * search text (ledger 1188), and the active-baby choice in localStorage.
+ * Without this, a shared device can rehydrate the previous account's child
+ * data (nickname, birth date, serve logs, storage, favourites) for up to
+ * `maxAge` after the next person signs in.
  *
  * Runs the cleanup steps after the auth sign-out settles (resolved or not),
  * each awaited in turn.
@@ -59,6 +61,7 @@ export async function performSignOut(deps: SignOutDeps): Promise<void> {
     // Item 827: offline, the server call can throw — this device's copy of
     // the account is wiped anyway, and the error still reaches the caller.
     deps.queryClient.clear();
+    clearEntryState();
     await deps.clearCache();
     deps.storage.removeItem(ACTIVE_BABY_STORAGE_KEY);
     // The queue is client-side state about the account that just left, exactly

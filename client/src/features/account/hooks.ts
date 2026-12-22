@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { clearEntryState } from "../../lib/entryState.js";
 import { clearPersistedQueryCache } from "../../lib/persister.js";
 import { discardUsage } from "../../lib/usage/track.js";
 import { ACTIVE_BABY_STORAGE_KEY } from "../babies/useActiveBaby.js";
@@ -32,6 +33,7 @@ export function useDeleteAccount() {
     mutationFn: (password: string) => deleteAccount(password),
     onSuccess: () => {
       queryClient.clear();
+      clearEntryState();
       // Before anything else, and synchronously as far as the in-memory
       // queue is concerned: the account is gone, so nothing still waiting to
       // be sent has anywhere to land. The sign-out that follows this would

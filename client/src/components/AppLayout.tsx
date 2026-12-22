@@ -5,6 +5,7 @@ import { useActiveBaby } from "../features/babies/useActiveBaby.js";
 import { useAllergenProgress } from "../features/tracking/hooks.js";
 import { TourProvider } from "../features/tour/TourProvider.js";
 import { glowTiles, watchGlowScreens } from "../lib/glows.js";
+import { savedScroll } from "../lib/entryState.js";
 import { timeOfDayGreeting } from "../lib/greeting.js";
 import { watchScrollEdge } from "../lib/scrollEdge.js";
 import { setStatusBarSurface } from "../theme.js";
@@ -188,8 +189,6 @@ export function shouldScrollToTop(navigationType: "PUSH" | "POP" | "REPLACE"): b
   return navigationType !== "POP";
 }
 
-/** Ledger 1181: where each history entry (React Router's location key) was left. In memory: after a relaunch, Back lands at the top. */
-const savedScroll = new Map<string, number>();
 /** Frames a Back waits for its page to grow tall enough (data still arriving), then lands as far as the page goes. */
 export const RESTORE_MAX_FRAMES = 30;
 

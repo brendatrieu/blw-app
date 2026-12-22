@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { RatingSummary, RecipeListItem } from "@blw/shared";
 
 const h = vi.hoisted(() => {
-  const store = { states: [] as unknown[], i: 0 };
+  // key: the history entry the list is on (ledger 1188).
+  const store = { states: [] as unknown[], i: 0, key: "recipes-1" };
   const reported: object[] = [];
   return {
     store,
@@ -22,8 +23,12 @@ const h = vi.hoisted(() => {
 
 vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, useState: h.useState, useMemo: (factory: () => unknown) => factory() };
+  return { ...actual, useState: h.useState, useMemo: (factory: () => unknown) => factory(), useEffect: (effect: () => void) => effect() };
 });
+vi.mock("react-router-dom", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useLocation: () => ({ key: h.store.key }),
+}));
 
 const recipe = (id: string, title: string) => ({ id, title, ingredientNames: [], allergens: [] }) as unknown as RecipeListItem;
 const summary = (average: number, day: number): RatingSummary => ({
@@ -48,6 +53,7 @@ vi.mock("../../../lib/usage/useCatalogFiltered.js", () => ({
 
 import { EMPTY_RECIPE_FILTERS, RecipeCard, RecipeFilterGroups, RecipesSegment } from "./RecipesSegment.js";
 import { SearchInput } from "../../../components/ui/SearchInput.js";
+import { Sheet } from "../../../components/ui/Sheet.js";
 import { ActiveFilterPill, FilterChip, FunnelButton } from "./filters.js";
 
 interface El {
@@ -128,5 +134,43 @@ describe("RecipesSegment Clear search x", () => {
     expect(all(render(), SearchInput)[0]!.props.value).toBe("ap");
     (all(render(), SearchInput)[0]!.props.onClear as () => void)();
     expect(all(render(), SearchInput)[0]!.props.value).toBe("");
+  });
+});
+
+describe("RecipesSegment keeps its filters and search with the history entry (ledger 1188)", () => {
+  /** A route change to `key`: the list mounts afresh (new state slots). */
+  const open = (key: string) => {
+    Object.assign(h.store, { states: [], key });
+    h.reported.length = 0;
+    return render();
+  };
+  const PICKED = { ...EMPTY_RECIPE_FILTERS, ironFocus: true, sort: "highest" };
+  const extra = (tree: El) => {
+    const { onChange: _, ...filters } = all(tree, RecipeFilterGroups)[0]!.props;
+    return filters;
+  };
+  const pressed = (tree: El) => all(tree, FilterChip).filter((chip) => chip.props.active).map((chip) => chip.props.label);
+
+  it("Back shows them again from the first render, with the sheet closed; a new entry opens clean", () => {
+    const tree = open("recipes-a");
+    (all(tree, SearchInput)[0]!.props.onChange as (e: unknown) => void)({ target: { value: "stew" } });
+    (all(tree, FilterChip).find((chip) => chip.props.label === "Custom")!.props.onClick as () => void)();
+    (all(tree, FunnelButton)[0]!.props.onClick as () => void)();
+    (all(tree, RecipeFilterGroups)[0]!.props.onChange as (next: object) => void)(PICKED);
+    expect(all(render(), Sheet)[0]!.props.open).toBe(true);
+
+    const fresh = open("recipes-b");
+    expect(all(fresh, SearchInput)[0]!.props.value).toBe("");
+    expect(pressed(fresh)).toEqual(["All"]);
+    expect(extra(fresh)).toEqual(EMPTY_RECIPE_FILTERS);
+
+    const back = open("recipes-a");
+    expect(all(back, SearchInput)[0]!.props.value).toBe("stew");
+    expect(pressed(back)).toEqual(["Custom"]);
+    expect(extra(back)).toEqual(PICKED);
+    expect(all(back, Sheet)[0]!.props.open).toBe(false);
+    // catalog_filtered's starting point is what came back: nothing to report.
+    expect(h.reported).toHaveLength(1);
+    expect(h.reported[0]).toMatchObject({ q: "stew", scope: "custom", ironFocus: true, sort: "highest" });
   });
 });

@@ -43,6 +43,7 @@ vi.mock("react-router-dom", async (importOriginal) => {
 
 import { OutsideAppLayout } from "./App.js";
 import { AppLayout, RESTORE_MAX_FRAMES, useScrollToTopOnPathChange } from "./components/AppLayout.js";
+import { clearEntryState } from "./lib/entryState.js";
 
 type NavType = "PUSH" | "POP" | "REPLACE";
 
@@ -271,5 +272,15 @@ describe("useScrollToTopOnPathChange: the app restores Back's scroll (ledger 118
     navigate(hook, "/foods", "same-2", "PUSH");
     expect(win.scrollTo).not.toHaveBeenCalled();
     expect(win.scrollY).toBe(700);
+  });
+
+  it("after a sign-out Back lands at the top: the filters are gone, so the offset is too (ledger 1188)", () => {
+    navigate(hook, "/foods", "out-list", "PUSH");
+    scroll(600);
+    navigate(hook, "/settings", "out-settings", "PUSH");
+    clearEntryState();
+    win.scrollTo.mockClear();
+    navigate(hook, "/foods", "out-list", "POP");
+    expect(win.scrollTo.mock.calls).toEqual([[0, 0]]);
   });
 });

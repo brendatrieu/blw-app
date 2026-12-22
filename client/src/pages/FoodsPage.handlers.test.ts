@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { FoodListItem, RatingSummary } from "@blw/shared";
 
 const h = vi.hoisted(() => {
-  const store = { states: [] as unknown[], i: 0 };
+  // key/search: the history entry the page is on (ledger 1188).
+  const store = { states: [] as unknown[], i: 0, key: "foods-1", search: "" };
   const reported: object[] = [];
   return {
     store,
@@ -24,12 +25,12 @@ const h = vi.hoisted(() => {
 
 vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, useState: h.useState, useMemo: (factory: () => unknown) => factory() };
+  return { ...actual, useState: h.useState, useMemo: (factory: () => unknown) => factory(), useEffect: (effect: () => void) => effect() };
 });
 
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, useSearchParams: () => [new URLSearchParams()] };
+  return { ...actual, useSearchParams: () => [new URLSearchParams(h.store.search)], useLocation: () => ({ key: h.store.key }) };
 });
 
 const food = (id: string, name: string) => ({ id, slug: name.toLowerCase(), name, category: "fruit" }) as FoodListItem;
@@ -54,6 +55,7 @@ vi.mock("../lib/usage/useCatalogFiltered.js", () => ({
 
 import { EMPTY_EXTRA_FILTERS, FoodFilterGroups, FoodsPage } from "./FoodsPage.js";
 import { SearchInput } from "../components/ui/SearchInput.js";
+import { Sheet } from "../components/ui/Sheet.js";
 import { FoodTile } from "../features/catalog/components/FoodTile.js";
 import { ActiveFilterPill, FilterChip, FunnelButton } from "../features/catalog/components/filters.js";
 
@@ -140,5 +142,61 @@ describe("FoodsPage Clear search x", () => {
     expect(all(render(), SearchInput)[0]!.props.value).toBe("ap");
     (all(render(), SearchInput)[0]!.props.onClear as () => void)();
     expect(all(render(), SearchInput)[0]!.props.value).toBe("");
+  });
+});
+
+// Ledger 1188: Back lands where the list was left (1181), so the list has to
+// be the one that was left: filters and search come back with the entry.
+describe("FoodsPage keeps its filters and search with the history entry (ledger 1188)", () => {
+  /** A route change to `key`: the page mounts afresh (new state slots). */
+  const open = (key: string, search = "") => {
+    Object.assign(h.store, { states: [], key, search });
+    h.reported.length = 0;
+    return render();
+  };
+  const PICKED = {
+    allergen: ["egg"],
+    ironLevel: ["high"],
+    vitaminCLevel: ["moderate"],
+    fiberLevel: ["low"],
+    maxAgeMonths: 9,
+    deleted: true,
+    sort: "highest",
+  };
+  const extra = (tree: El) => {
+    const { onChange: _, ...filters } = all(tree, FoodFilterGroups)[0]!.props;
+    return filters;
+  };
+
+  it("Back shows every filter, the sort and the search again, from the first render, with the sheet closed", () => {
+    const tree = open("foods-a");
+    (all(tree, SearchInput)[0]!.props.onChange as (e: unknown) => void)({ target: { value: "ap" } });
+    (all(tree, FilterChip).find((chip) => chip.props.label === "Fruit")!.props.onClick as () => void)();
+    (all(tree, FunnelButton)[0]!.props.onClick as () => void)();
+    (all(tree, FoodFilterGroups)[0]!.props.onChange as (next: object) => void)(PICKED);
+    expect(all(render(), Sheet)[0]!.props.open).toBe(true);
+
+    const back = open("foods-a");
+    expect(all(back, SearchInput)[0]!.props.value).toBe("ap");
+    expect(all(back, FilterChip).find((chip) => chip.props.label === "Fruit")!.props.active).toBe(true);
+    expect(extra(back)).toEqual(PICKED);
+    expect(all(back, Sheet)[0]!.props.open).toBe(false);
+    // The first render is what catalog_filtered takes as its starting point: nothing to report.
+    expect(h.reported).toEqual([{ q: "ap", category: ["fruit"], ...PICKED }]);
+  });
+
+  it("a tab tap or a link is a new entry and opens clean", () => {
+    const tree = open("foods-new");
+    expect(all(tree, SearchInput)[0]!.props.value).toBe("");
+    expect(all(tree, FilterChip).filter((chip) => chip.props.active)).toEqual([]);
+    expect(extra(tree)).toEqual(EMPTY_EXTRA_FILTERS);
+  });
+
+  it("a link's preset applies on a new entry; Back shows what the parent left there, cleared filters too", () => {
+    expect(extra(open("foods-preset", "fiberLevel=high"))).toEqual({ ...EMPTY_EXTRA_FILTERS, fiberLevel: ["high"] });
+    (all(render(), FoodFilterGroups)[0]!.props.onChange as (next: object) => void)(EMPTY_EXTRA_FILTERS);
+    render();
+    expect(extra(open("foods-preset", "fiberLevel=high"))).toEqual(EMPTY_EXTRA_FILTERS);
+    expect(extra(open("foods-preset-2", "fiberLevel=high")).fiberLevel).toEqual(["high"]);
   });
 });

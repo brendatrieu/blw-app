@@ -3,6 +3,7 @@ import type { RatingSummary, RecipeListItem, RecipeScope } from "@blw/shared";
 import type { RecipeFilters } from "../api.js";
 import { AGE_THRESHOLDS, ALLERGEN_SLUGS, RECIPE_SCOPES } from "../constants.js";
 import { useFoods, useRecipes } from "../hooks.js";
+import { useEntryState } from "../../../lib/entryState.js";
 import { useCatalogFilteredEvent } from "../../../lib/usage/useCatalogFiltered.js";
 import { BASIC_RECIPE_LABEL, isBasicRecipe } from "../basicRecipe.js";
 import { ActiveFilterPill, FilterBar, FilterChip, FunnelButton, RatingSortGroup, toggleValue, withoutPill } from "./filters.js";
@@ -264,9 +265,9 @@ export function RecipeFilterGroups({ onChange, ...filters }: RecipeFilterGroupsP
  * the filter state and the query key built from it.
  */
 export function RecipesSegment() {
-  const [q, setQ] = useState("");
-  const [scope, setScope] = useState<RecipeScope>("all");
-  const [extra, setExtra] = useState<ExtraRecipeFilters>(EMPTY_RECIPE_FILTERS);
+  const [q, setQ] = useEntryState("q", "");
+  const [scope, setScope] = useEntryState<RecipeScope>("scope", "all");
+  const [extra, setExtra] = useEntryState<ExtraRecipeFilters>("extra", EMPTY_RECIPE_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const filters = useMemo(() => buildRecipesFilters({ q, scope, ...extra }), [q, scope, extra]);

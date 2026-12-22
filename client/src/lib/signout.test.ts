@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ signOut: vi.fn() }));
+const h = vi.hoisted(() => ({ signOut: vi.fn(), clearEntryState: vi.fn() }));
 vi.mock("./auth.js", () => ({ signOut: h.signOut }));
+vi.mock("./entryState.js", () => ({ clearEntryState: h.clearEntryState }));
 
 import { createSignOutDeps, performSignOut, type SignOutDeps } from "./signout.js";
 
 function makeDeps(order: string[]): SignOutDeps {
+  h.clearEntryState.mockImplementation(() => order.push("clearEntryState"));
   return {
     authSignOut: async () => {
       // Resolve on a later microtask so any premature call to a
@@ -38,7 +40,7 @@ function makeDeps(order: string[]): SignOutDeps {
 }
 
 describe("performSignOut", () => {
-  it("runs all four cleanups, each after auth sign-out resolves", async () => {
+  it("runs every cleanup, each after auth sign-out resolves", async () => {
     const order: string[] = [];
     await performSignOut(makeDeps(order));
 
@@ -48,6 +50,8 @@ describe("performSignOut", () => {
       "flushUsage",
       "authSignOut",
       "queryClient.clear",
+      // The lists' filters and search text (ledger 1188).
+      "clearEntryState",
       "clearCache",
       "storage.removeItem:blw.activeBabyId",
       // And the queue is purged last, with the rest of the account's
@@ -69,7 +73,7 @@ describe("performSignOut", () => {
     deps.authSignOut = () => Promise.reject(new TypeError("Failed to fetch"));
     await expect(performSignOut(deps)).rejects.toThrow("Failed to fetch");
 
-    expect(order).toEqual(["flushUsage", "queryClient.clear", "clearCache", "storage.removeItem:blw.activeBabyId", "discardUsage"]);
+    expect(order).toEqual(["flushUsage", "queryClient.clear", "clearEntryState", "clearCache", "storage.removeItem:blw.activeBabyId", "discardUsage"]);
   });
 });
 

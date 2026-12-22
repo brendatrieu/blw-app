@@ -5,6 +5,7 @@ import { useFoods } from "../features/catalog/hooks.js";
 import { useActiveBaby } from "../features/babies/useActiveBaby.js";
 import { useRatings } from "../features/tracking/hooks.js";
 import { ratingSortLabel, sortByRating, type RatingSort } from "../features/catalog/ratingSort.js";
+import { useEntryState } from "../lib/entryState.js";
 import { useCatalogFilteredEvent } from "../lib/usage/useCatalogFiltered.js";
 import { FoodTile } from "../features/catalog/components/FoodTile.js";
 import {
@@ -253,16 +254,18 @@ export function FoodsPage() {
   // Read ONCE, on the first render (item 280): the funnel is state the parent
   // then edits, so a later `?fiberLevel=` change would fight their taps. The
   // lazy initializers make that literal — after mount the URL is ignored.
+  // Ledger 1188: Back to this entry shows what the parent last had, not the
+  // link's preset again.
   const [initial] = useState(() => initialExtraFiltersFromSearch(searchParams));
-  const [q, setQ] = useState("");
-  const [category, setCategory] = useState<FoodCategory[]>([]);
-  const [allergen, setAllergen] = useState<string[]>(initial.allergen);
-  const [ironLevel, setIronLevel] = useState<Level[]>(initial.ironLevel);
-  const [vitaminCLevel, setVitaminCLevel] = useState<Level[]>(initial.vitaminCLevel);
-  const [fiberLevel, setFiberLevel] = useState<Level[]>(initial.fiberLevel);
-  const [maxAgeMonths, setMaxAgeMonths] = useState<number | undefined>(initial.maxAgeMonths);
-  const [deleted, setDeleted] = useState<boolean | undefined>(initial.deleted);
-  const [sort, setSort] = useState<RatingSort | undefined>(initial.sort);
+  const [q, setQ] = useEntryState("q", "");
+  const [category, setCategory] = useEntryState<FoodCategory[]>("category", []);
+  const [allergen, setAllergen] = useEntryState<string[]>("allergen", initial.allergen);
+  const [ironLevel, setIronLevel] = useEntryState<Level[]>("ironLevel", initial.ironLevel);
+  const [vitaminCLevel, setVitaminCLevel] = useEntryState<Level[]>("vitaminCLevel", initial.vitaminCLevel);
+  const [fiberLevel, setFiberLevel] = useEntryState<Level[]>("fiberLevel", initial.fiberLevel);
+  const [maxAgeMonths, setMaxAgeMonths] = useEntryState<number | undefined>("maxAgeMonths", initial.maxAgeMonths);
+  const [deleted, setDeleted] = useEntryState<boolean | undefined>("deleted", initial.deleted);
+  const [sort, setSort] = useEntryState<RatingSort | undefined>("sort", initial.sort);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const extraFilters = useMemo<ExtraFoodFilters>(

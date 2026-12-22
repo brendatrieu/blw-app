@@ -1,10 +1,10 @@
-import { useState } from "react";
 import type { StorageView } from "@blw/shared";
 import {
   storageStatusChangeLabel,
   useStorageItems,
   useStorageStatusChange,
 } from "../features/storage/hooks.js";
+import { useEntryState } from "../lib/entryState.js";
 import { useActiveBaby } from "../features/babies/useActiveBaby.js";
 import { StorageItemCard } from "../features/storage/components/StorageItemCard.js";
 import { StorageItemActionsMenu } from "../features/storage/components/StorageItemActionsMenu.js";
@@ -15,7 +15,7 @@ import { EmptyState } from "../components/ui/EmptyState.js";
 import { SkeletonList } from "../components/ui/Skeleton.js";
 
 export function StoragePage() {
-  const [view, setView] = useState<StorageView>("active");
+  const [view, setView] = useEntryState<StorageView>("view", "active");
   const { data, isLoading, isError } = useStorageItems(view);
   const { recentChange, setStatus, undo, isPending } = useStorageStatusChange();
   const { activeBaby } = useActiveBaby();
